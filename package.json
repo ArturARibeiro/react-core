@@ -2,6 +2,29 @@
   "name": "@zovuh/react-core",
   "version": "0.1.0",
   "description": "Orchestrator for modular, monolithic React applications.",
+  "license": "MIT",
+  "author": "Artur A. Ribeiro",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ArturARibeiro/react-core.git"
+  },
+  "bugs": {
+    "url": "https://github.com/ArturARibeiro/react-core/issues"
+  },
+  "homepage": "https://github.com/ArturARibeiro/react-core#readme",
+  "keywords": [
+    "react",
+    "react-router",
+    "modular",
+    "monolith",
+    "modules",
+    "dependency-injection",
+    "i18n"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "sideEffects": false,
   "type": "module",
   "files": [
     "dist"
