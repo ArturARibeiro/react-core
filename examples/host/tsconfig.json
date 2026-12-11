@@ -1,0 +1,32 @@
+{
+  "extends": "../../tsconfig.json",
+  "compilerOptions": {
+    "baseUrl": ".",
+    "paths": {
+      "@zovuh/react-core/application": ["../../src/application/index.ts"],
+      "@zovuh/react-core/module": ["../../src/module/index.ts"],
+      "@zovuh/react-core/di": ["../../src/di/index.ts"],
+      "@zovuh/react-core/routing": ["../../src/routing/index.ts"],
+      "@zovuh/react-core/navigation": ["../../src/navigation/index.ts"],
+      "@zovuh/react-core/navigation/NavigationSlot": ["../../src/navigation/NavigationSlot.ts"],
+      "@zovuh/react-core/api": ["../../src/ports/api/index.ts"],
+      "@zovuh/react-core/auth": ["../../src/ports/auth/index.ts"],
+      "@zovuh/react-core/auth/AuthSession": ["../../src/ports/auth/AuthSession.ts"],
+      "@zovuh/react-core/access": ["../../src/ports/access/index.ts"],
+      "@zovuh/react-core/access/PermissionCatalog": ["../../src/ports/access/PermissionCatalog.ts"],
+      "@zovuh/react-core/access/PrincipalKind": ["../../src/ports/access/PrincipalKind.ts"],
+      "@zovuh/react-core/config": ["../../src/ports/config/index.ts"],
+      "@zovuh/react-core/config/AppConfig": ["../../src/ports/config/AppConfig.ts"],
+      "@zovuh/react-core/i18n": ["../../src/i18n/index.ts"],
+      "@zovuh/react-core/ui": ["../../src/ui/index.ts"],
+      "@zovuh/react-core/ui/i18n/en": ["../../src/ui/i18n/en.ts"],
+      "@zovuh/react-core/ui/i18n/pt-BR": ["../../src/ui/i18n/pt-BR.ts"],
+      "@zovuh/react-core/error": ["../../src/error/index.ts"],
+      "@zovuh/react-core/platform": ["../../src/platform/index.ts"],
+      "@zovuh/react-core/diagnostics": ["../../src/diagnostics/index.ts"],
+      "@zovuh/react-core/testing": ["../../src/testing/index.ts"]
+    }
+  },
+  "include": ["*.ts", "*.tsx", "host.d.ts"],
+  "exclude": ["vite.config.ts"]
+}

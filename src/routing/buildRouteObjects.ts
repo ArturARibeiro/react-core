@@ -1,0 +1,113 @@
+import type {ComponentType} from "react";
+import {data, type LoaderFunctionArgs, type MiddlewareFunction, type RouteObject} from "react-router";
+
+import type {AccessRequirement} from "@zovuh/react-core/access";
+
+import type {LayoutDefinition} from "./LayoutDefinition";
+import type {ChildRouteDefinition, RouteDefinition} from "./RouteDefinition";
+
+export type RouteObjectOptions = {
+  /** Rendered while the first matched route chunk loads. */
+  readonly HydrateFallback: ComponentType;
+  /** Rendered when a route throws, is forbidden, or its chunk fails to load. */
+  readonly ErrorBoundary: ComponentType;
+  /** Builds the middleware enforcing an access requirement (runs before any loader of the route). */
+  readonly guard: (requirement: AccessRequirement) => MiddlewareFunction;
+};
+
+/**
+ * Turns route definitions into the router tree: pages with a layout are nested
+ * under one pathless layout route per layout; the others stay at the root.
+ * A final catch-all route turns unknown URLs into a 404 handled by `ErrorBoundary`.
+ */
+export function buildRouteObjects(routes: readonly RouteDefinition[], options: RouteObjectOptions): RouteObject[] {
+  const {HydrateFallback, ErrorBoundary} = options;
+  const root: RouteObject[] = [];
+  const layoutRoutes = new Map<string, RouteObject[]>();
+
+  for (const route of routes) {
+    if (!route.layout) {
+      root.push({...toRouteObject(route, options), HydrateFallback, ErrorBoundary});
+      continue;
+    }
+
+    let children = layoutRoutes.get(route.layout.key);
+
+    if (!children) {
+      children = [];
+      layoutRoutes.set(route.layout.key, children);
+      root.push(toLayoutObject(route.layout, children, options));
+    }
+
+    children.push(pageInLayout(route, options));
+  }
+
+  root.push({
+    id: "not-found",
+    path: "*",
+    loader: () => {
+      throw data(null, {status: 404});
+    },
+    HydrateFallback,
+    ErrorBoundary,
+  });
+
+  return root;
+}
+
+/**
+ * A page inside a layout: its 403 shows inside the layout (menu and header stay, e.g. to
+ * leave an impersonated account), not instead of it. React Router sends a middleware error
+ * to an ancestor's boundary, so the page's own guard runs in its loader, whose errors stay
+ * at the page's boundary. The layout's guard is still middleware and runs first.
+ */
+function pageInLayout(route: RouteDefinition, options: RouteObjectOptions): RouteObject {
+  const {middleware: _unused, ...page} = toRouteObject({...route, access: undefined}, options);
+  const guard = route.access ? options.guard(route.access) : undefined;
+  return {
+    ...page,
+    ErrorBoundary: options.ErrorBoundary,
+    loader: guard
+      ? async (args: LoaderFunctionArgs) => {
+          // The guard only reads `request`; middleware and loader arguments differ in `context`.
+          await guard(args as unknown as Parameters<MiddlewareFunction>[0], async () => undefined);
+          return null;
+        }
+      : undefined,
+  };
+}
+
+function toLayoutObject(layout: LayoutDefinition, children: RouteObject[], options: RouteObjectOptions): RouteObject {
+  return {
+    id: `layout:${layout.key}`,
+    lazy: layout.lazy,
+    middleware: guardsFor(layout.access, options),
+    HydrateFallback: options.HydrateFallback,
+    ErrorBoundary: options.ErrorBoundary,
+    children,
+  };
+}
+
+function toRouteObject(route: RouteDefinition | ChildRouteDefinition, options: RouteObjectOptions): RouteObject {
+  const common = {
+    lazy: route.lazy,
+    middleware: guardsFor(route.access, options),
+  };
+
+  if ("index" in route && route.index) {
+    return {...common, index: true};
+  }
+
+  return {
+    ...common,
+    path: route.path,
+    children: route.children?.map((child) => toRouteObject(child, options)),
+  };
+}
+
+function guardsFor(
+  access: AccessRequirement | undefined,
+  options: RouteObjectOptions,
+): MiddlewareFunction[] | undefined {
+  return access ? [options.guard(access)] : undefined;
+}

@@ -1,0 +1,129 @@
+{
+  "name": "@zovuh/react-core",
+  "version": "0.1.0",
+  "description": "Orchestrator for modular, monolithic React applications.",
+  "type": "module",
+  "files": [
+    "dist"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "prepublishOnly": "npm run build",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p examples/host",
+    "dev": "vite --config examples/host/vite.config.ts"
+  },
+  "exports": {
+    "./application": {
+      "types": "./dist/application/index.d.ts",
+      "import": "./dist/application/index.js"
+    },
+    "./module": {
+      "types": "./dist/module/index.d.ts",
+      "import": "./dist/module/index.js"
+    },
+    "./di": {
+      "types": "./dist/di/index.d.ts",
+      "import": "./dist/di/index.js"
+    },
+    "./routing": {
+      "types": "./dist/routing/index.d.ts",
+      "import": "./dist/routing/index.js"
+    },
+    "./navigation": {
+      "types": "./dist/navigation/index.d.ts",
+      "import": "./dist/navigation/index.js"
+    },
+    "./navigation/NavigationSlot": {
+      "types": "./dist/navigation/NavigationSlot.d.ts",
+      "import": "./dist/navigation/NavigationSlot.js"
+    },
+    "./api": {
+      "types": "./dist/ports/api/index.d.ts",
+      "import": "./dist/ports/api/index.js"
+    },
+    "./auth": {
+      "types": "./dist/ports/auth/index.d.ts",
+      "import": "./dist/ports/auth/index.js"
+    },
+    "./access": {
+      "types": "./dist/ports/access/index.d.ts",
+      "import": "./dist/ports/access/index.js"
+    },
+    "./access/PermissionCatalog": {
+      "types": "./dist/ports/access/PermissionCatalog.d.ts",
+      "import": "./dist/ports/access/PermissionCatalog.js"
+    },
+    "./access/PrincipalKind": {
+      "types": "./dist/ports/access/PrincipalKind.d.ts",
+      "import": "./dist/ports/access/PrincipalKind.js"
+    },
+    "./auth/AuthSession": {
+      "types": "./dist/ports/auth/AuthSession.d.ts",
+      "import": "./dist/ports/auth/AuthSession.js"
+    },
+    "./config": {
+      "types": "./dist/ports/config/index.d.ts",
+      "import": "./dist/ports/config/index.js"
+    },
+    "./config/AppConfig": {
+      "types": "./dist/ports/config/AppConfig.d.ts",
+      "import": "./dist/ports/config/AppConfig.js"
+    },
+    "./i18n": {
+      "types": "./dist/i18n/index.d.ts",
+      "import": "./dist/i18n/index.js"
+    },
+    "./ui": {
+      "types": "./dist/ui/index.d.ts",
+      "import": "./dist/ui/index.js"
+    },
+    "./ui/i18n/en": {
+      "types": "./dist/ui/i18n/en.d.ts",
+      "import": "./dist/ui/i18n/en.js"
+    },
+    "./ui/i18n/pt-BR": {
+      "types": "./dist/ui/i18n/pt-BR.d.ts",
+      "import": "./dist/ui/i18n/pt-BR.js"
+    },
+    "./error": {
+      "types": "./dist/error/index.d.ts",
+      "import": "./dist/error/index.js"
+    },
+    "./platform": {
+      "types": "./dist/platform/index.d.ts",
+      "import": "./dist/platform/index.js"
+    },
+    "./diagnostics": {
+      "types": "./dist/diagnostics/index.d.ts",
+      "import": "./dist/diagnostics/index.js"
+    },
+    "./testing": {
+      "types": "./dist/testing/index.d.ts",
+      "import": "./dist/testing/index.js"
+    }
+  },
+  "peerDependencies": {
+    "i18next": "^27.0.0",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0",
+    "react-i18next": "^18.0.0",
+    "react-router": "^7.0.0 || ^8.0.0"
+  },
+  "devDependencies": {
+    "@types/react": "^19.3.0",
+    "@types/react-dom": "^19.3.0",
+    "i18next": "^27.1.5",
+    "jsdom": "^31.0.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "react-i18next": "^18.0.2",
+    "react-router": "^8.5.1",
+    "typescript": "~5.9.3",
+    "vite": "^8.4.1",
+    "vitest": "^5.1.2"
+  }
+}
