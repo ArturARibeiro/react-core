@@ -1,6 +1,6 @@
 {
   "name": "@zovuh/react-core",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "Orchestrator for modular, monolithic React applications.",
   "license": "MIT",
   "author": "Artur A. Ribeiro",
