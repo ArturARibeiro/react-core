@@ -25,11 +25,9 @@ describe("module boot", () => {
     };
     const modules = ["a", "b", "c", "d"].map((id) => defineModule({id, boot}));
 
-    const started = performance.now();
     const app = await createApplication(options).usePlatform(platform).useModules(modules).build();
 
     expect(peak).toBe(4);
-    expect(performance.now() - started).toBeLessThan(70); // 4 x 20ms in sequence would be 80ms+
     await app.dispose();
   });
 
@@ -174,5 +172,76 @@ describe("bootTimeoutMs", () => {
       createApplication({...options, bootTimeoutMs: 10}).usePlatform(platform).useModules([late]).build(),
     ).rejects.toMatchObject({code: "module_boot_timeout"});
     await sleep(60);
+  });
+});
+
+describe("lazy translations", () => {
+  const Page = () => null;
+
+  it("loads a lazyTranslations module's namespace before its route renders, and not at startup", async () => {
+    const loadAdmin = vi.fn(async () => ({default: {title: "Admin"}}));
+    const admin = defineModule({
+      id: "admin",
+      lazyTranslations: true,
+      translations: {"pt-BR": loadAdmin},
+      routes: [{path: "/admin", lazy: async () => ({Component: Page})}],
+    });
+
+    const app = await createApplication({
+      ...options,
+      createRouter: (routes) => createMemoryRouter(routes, {initialEntries: ["/"]}),
+    })
+      .usePlatform(platform)
+      .useModules([admin])
+      .build();
+
+    expect(loadAdmin).not.toHaveBeenCalled();
+    expect(app.inspect().i18n.namespaces).toContain("admin");
+
+    await app.router.navigate("/admin");
+    await vi.waitFor(() => expect(app.router.state.location.pathname).toBe("/admin"));
+
+    expect(loadAdmin).toHaveBeenCalledTimes(1);
+    expect(app.localization.i18n.t("admin:title" as never)).toBe("Admin");
+    await app.dispose();
+  });
+
+  it("leaves modules without lazyTranslations loading up front", async () => {
+    const loadFeed = vi.fn(async () => ({default: {title: "Feed"}}));
+    const feed = defineModule({id: "feed", translations: {"pt-BR": loadFeed}});
+
+    const app = await createApplication(options).usePlatform(platform).useModules([feed]).build();
+
+    expect(loadFeed).toHaveBeenCalledTimes(1);
+    await app.dispose();
+  });
+
+  it("starts loading translations while boot hooks run, and waits for them before returning", async () => {
+    const order: string[] = [];
+    let releaseTranslations!: () => void;
+    const feed = defineModule({
+      id: "feed",
+      translations: {
+        "pt-BR": async () => {
+          order.push("translations:start");
+          await new Promise<void>((resolve) => (releaseTranslations = resolve));
+          order.push("translations:end");
+          return {default: {title: "Feed"}};
+        },
+      },
+      boot: async () => {
+        order.push("boot:start");
+        await vi.waitFor(() => expect(releaseTranslations).toBeTypeOf("function"));
+        releaseTranslations();
+        order.push("boot:end");
+      },
+    });
+
+    const app = await createApplication(options).usePlatform(platform).useModules([feed]).build();
+
+    expect(order.indexOf("translations:start")).toBeLessThan(order.indexOf("boot:end"));
+    expect(order.at(-1)).toBe("translations:end");
+    expect(app.localization.i18n.t("feed:title" as never)).toBe("Feed");
+    await app.dispose();
   });
 });

@@ -5,7 +5,7 @@ import type {AccessRequirement} from "@zovuh/react-core/access";
 
 import type {LayoutDefinition} from "./LayoutDefinition.js";
 import type {ChildRouteDefinition, RouteDefinition} from "./RouteDefinition.js";
-import type {RouteModule} from "./RouteModule.js";
+import type {RouteModule, RouteModuleLoader} from "./RouteModule.js";
 
 export type RouteObjectOptions = {
   /** Rendered while the first matched route chunk loads. */
@@ -14,6 +14,11 @@ export type RouteObjectOptions = {
   readonly ErrorBoundary: ComponentType;
   /** Builds the middleware enforcing an access requirement (runs before any loader of the route). */
   readonly guard: (requirement: AccessRequirement) => MiddlewareFunction;
+  /**
+   * Runs alongside a page's `lazy` (and its children's): the route renders only after the
+   * returned promise settles. The owner's lazy translations load here.
+   */
+  readonly prepare?: (route: RouteDefinition) => Promise<void> | undefined;
 };
 
 /**
@@ -28,7 +33,7 @@ export function buildRouteObjects(routes: readonly RouteDefinition[], options: R
 
   for (const route of routes) {
     if (!route.layout) {
-      root.push({...toRouteObject(route, options), HydrateFallback, ErrorBoundary});
+      root.push({...toRouteObject(route, options, route), HydrateFallback, ErrorBoundary});
       continue;
     }
 
@@ -68,8 +73,9 @@ export function buildRouteObjects(routes: readonly RouteDefinition[], options: R
  * is still fetched in parallel with the guard: that is a performance detail, not a boundary.
  */
 function pageInLayout(route: RouteDefinition, options: RouteObjectOptions): RouteObject {
-  const {middleware: _unused, ...page} = toRouteObject({...route, access: undefined}, options);
+  const {middleware: _unused, ...page} = toRouteObject({...route, access: undefined}, options, route);
   const guard = route.access ? options.guard(route.access) : undefined;
+  const loadPage = withPrepare(route.lazy, options, route);
 
   if (!guard) {
     return {...page, ErrorBoundary: options.ErrorBoundary};
@@ -77,7 +83,7 @@ function pageInLayout(route: RouteDefinition, options: RouteObjectOptions): Rout
 
   let loaded: Promise<RouteModule> | undefined;
   const loadModule = (): Promise<RouteModule> => {
-    loaded ??= route.lazy().catch((error: unknown) => {
+    loaded ??= loadPage().catch((error: unknown) => {
       loaded = undefined; // let a later navigation retry a failed chunk
       throw error;
     });
@@ -111,9 +117,13 @@ function toLayoutObject(layout: LayoutDefinition, children: RouteObject[], optio
   };
 }
 
-function toRouteObject(route: RouteDefinition | ChildRouteDefinition, options: RouteObjectOptions): RouteObject {
+function toRouteObject(
+  route: RouteDefinition | ChildRouteDefinition,
+  options: RouteObjectOptions,
+  owner: RouteDefinition,
+): RouteObject {
   const common = {
-    lazy: route.lazy,
+    lazy: withPrepare(route.lazy, options, owner),
     middleware: guardsFor(route.access, options),
   };
 
@@ -124,7 +134,19 @@ function toRouteObject(route: RouteDefinition | ChildRouteDefinition, options: R
   return {
     ...common,
     path: route.path,
-    children: route.children?.map((child) => toRouteObject(child, options)),
+    children: route.children?.map((child) => toRouteObject(child, options, owner)),
+  };
+}
+
+/** `load`, plus whatever the route's module needs ready before it renders (see `prepare`). */
+function withPrepare(load: RouteModuleLoader, options: RouteObjectOptions, owner: RouteDefinition): RouteModuleLoader {
+  const {prepare} = options;
+  if (!prepare) {
+    return load;
+  }
+  return async () => {
+    const [module] = await Promise.all([load(), prepare(owner)]);
+    return module;
   };
 }
 

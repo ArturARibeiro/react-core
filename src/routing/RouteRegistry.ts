@@ -26,6 +26,12 @@ export class RouteRegistry implements RoutePrefetcher {
   private readonly pages = new Map<string, Page>();
   private readonly layouts = new Map<string, LayoutDefinition>();
   private readonly warmed = new Set<string>();
+  private readonly owners = new Map<RouteDefinition, string>();
+
+  /** The module that contributed `route`. */
+  ownerOf(route: RouteDefinition): string | undefined {
+    return this.owners.get(route);
+  }
 
   add(route: RouteDefinition, owner: string): void {
     if (route.layout) {
@@ -37,6 +43,7 @@ export class RouteRegistry implements RoutePrefetcher {
     this.collectPages(route, normalizePath(route.path), [], owner, pages);
 
     this.definitions.push(route);
+    this.owners.set(route, owner);
     pages.forEach((page, path) => this.pages.set(path, page));
   }
 

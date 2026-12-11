@@ -130,7 +130,7 @@ export class ApplicationBuilder {
           module.routes?.forEach((route) => routes.add(route, module.id));
           module.navigation?.forEach((item) => navigation.add(item, module.id));
           if (module.translations) {
-            translations.add(module.id, module.translations);
+            translations.add(module.id, module.translations, {eager: !module.lazyTranslations});
           }
         }),
       );
@@ -148,7 +148,8 @@ export class ApplicationBuilder {
       );
     }
 
-    const localization = await Localization.create(this.options.i18n, translations);
+    // Loading runs while the boot hooks do; `ready` is awaited once they are done.
+    const localization = Localization.start(this.options.i18n, translations);
     services.value(LocalizationToken, localization);
     services.seal();
 
@@ -169,6 +170,12 @@ export class ApplicationBuilder {
       }
     }
 
+    await localization.ready;
+
+    const lazyOwners = new Set(
+      active.filter((module) => module.translations && module.lazyTranslations).map((module) => module.id),
+    );
+
     const ErrorBoundary =
       this.options.ErrorBoundary ?? createRouteErrorBoundary(this.options.resolveHome ?? (() => "/"), {debug});
     const Fallback = this.options.HydrateFallback ?? HydrateFallback;
@@ -179,6 +186,13 @@ export class ApplicationBuilder {
         HydrateFallback: Fallback,
         ErrorBoundary,
         guard: (requirement) => accessGuard(services, requirement),
+        prepare:
+          lazyOwners.size > 0
+            ? (route) => {
+                const owner = routes.ownerOf(route);
+                return owner !== undefined && lazyOwners.has(owner) ? localization.ensureNamespaces([owner]) : undefined;
+              }
+            : undefined,
       }),
     );
 

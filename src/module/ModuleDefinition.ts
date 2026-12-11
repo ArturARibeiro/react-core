@@ -30,6 +30,13 @@ export type ModuleDefinition = {
   readonly routes?: readonly RouteDefinition[];
   readonly navigation?: readonly NavigationItem[];
   readonly translations?: TranslationLoaders;
+  /**
+   * Loads this module's translations when one of its routes is about to render instead of
+   * before the first render. Keeps startup short with many modules. Navigation labels and
+   * anything shown outside the module's own pages stay untranslated until then, so leave it
+   * off for modules whose strings appear in the shell. Defaults to `false`.
+   */
+  readonly lazyTranslations?: boolean;
   /** Runs after every service is registered, in dependency order. */
   readonly boot?: BootHook;
   /** Runs on application dispose, in reverse boot order. */
