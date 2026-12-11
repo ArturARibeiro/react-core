@@ -5,6 +5,7 @@ import type {AccessRequirement} from "@zovuh/react-core/access";
 
 import type {LayoutDefinition} from "./LayoutDefinition.js";
 import type {ChildRouteDefinition, RouteDefinition} from "./RouteDefinition.js";
+import type {RouteModule} from "./RouteModule.js";
 
 export type RouteObjectOptions = {
   /** Rendered while the first matched route chunk loads. */
@@ -60,20 +61,42 @@ export function buildRouteObjects(routes: readonly RouteDefinition[], options: R
  * leave an impersonated account), not instead of it. React Router sends a middleware error
  * to an ancestor's boundary, so the page's own guard runs in its loader, whose errors stay
  * at the page's boundary. The layout's guard is still middleware and runs first.
+ *
+ * A route with a static `loader` makes React Router ignore a `loader` returned by `lazy`.
+ * So when the page is guarded, the guard loader also runs the page module's own `loader`
+ * (after the guard grants access) and the `lazy` result is stripped of it. The page chunk
+ * is still fetched in parallel with the guard: that is a performance detail, not a boundary.
  */
 function pageInLayout(route: RouteDefinition, options: RouteObjectOptions): RouteObject {
   const {middleware: _unused, ...page} = toRouteObject({...route, access: undefined}, options);
   const guard = route.access ? options.guard(route.access) : undefined;
+
+  if (!guard) {
+    return {...page, ErrorBoundary: options.ErrorBoundary};
+  }
+
+  let loaded: Promise<RouteModule> | undefined;
+  const loadModule = (): Promise<RouteModule> => {
+    loaded ??= route.lazy().catch((error: unknown) => {
+      loaded = undefined; // let a later navigation retry a failed chunk
+      throw error;
+    });
+    return loaded;
+  };
+
   return {
     ...page,
     ErrorBoundary: options.ErrorBoundary,
-    loader: guard
-      ? async (args: LoaderFunctionArgs) => {
-          // The guard only reads `request`; middleware and loader arguments differ in `context`.
-          await guard(args as unknown as Parameters<MiddlewareFunction>[0], async () => undefined);
-          return null;
-        }
-      : undefined,
+    lazy: async () => {
+      const {loader: _pageLoader, ...rest} = await loadModule();
+      return rest;
+    },
+    loader: async (args: LoaderFunctionArgs) => {
+      // The guard only reads `request`; middleware and loader arguments differ in `context`.
+      await guard(args as unknown as Parameters<MiddlewareFunction>[0], async () => undefined);
+      const {loader} = await loadModule();
+      return loader ? loader(args) : null;
+    },
   };
 }
 

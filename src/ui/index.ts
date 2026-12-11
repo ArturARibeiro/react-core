@@ -1,4 +1,5 @@
 export * from "./AppRoot.js";
+export * from "./BootFailure.js";
 export * from "./DiagnosticsOverlay.js";
 export * from "./HydrateFallback.js";
 export * from "./renderBootFailure.js";

@@ -4,7 +4,7 @@ import {AppError} from "@zovuh/react-core/error";
  * Shown when the application cannot be built. i18n may not exist at this point,
  * so the copy is fixed English; hosts may replace via `renderBootFailure`.
  */
-export function BootFailure({error}: {error: unknown}) {
+export function BootFailure({error, showDetails = false}: {error: unknown; showDetails?: boolean}) {
   const code = error instanceof AppError ? error.code : "boot_failed";
 
   return (
@@ -23,7 +23,7 @@ export function BootFailure({error}: {error: unknown}) {
     >
       <h1 style={{fontSize: "1.25rem", fontWeight: 600}}>The application failed to start.</h1>
       <p style={{fontSize: "0.875rem", opacity: 0.7}}>Code: {code}</p>
-      {import.meta.env.DEV ? (
+      {showDetails ? (
         <pre style={{maxWidth: "100%", overflow: "auto", textAlign: "left", fontSize: "0.75rem"}}>
           {describe(error)}
         </pre>

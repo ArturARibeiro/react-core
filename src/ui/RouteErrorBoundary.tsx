@@ -6,8 +6,16 @@ import {isChunkLoadError} from "./isChunkLoadError.js";
 
 export type ResolveHome = (pathname: string) => string;
 
+export type RouteErrorBoundaryOptions = {
+  /** Logs unexpected errors (anything but 404/403) to the console. Off by default. */
+  readonly debug?: boolean;
+};
+
 /** Router-level error screen: unknown routes, thrown errors and stale chunks after a deploy. */
-export function createRouteErrorBoundary(resolveHome: ResolveHome = () => "/"): ComponentType {
+export function createRouteErrorBoundary(
+  resolveHome: ResolveHome = () => "/",
+  options: RouteErrorBoundaryOptions = {},
+): ComponentType {
   return function RouteErrorBoundary() {
     const error = useRouteError();
     const {t} = useTranslation("core");
@@ -18,7 +26,7 @@ export function createRouteErrorBoundary(resolveHome: ResolveHome = () => "/"): 
     const forbidden = isRouteErrorResponse(error) && error.status === 403;
     const outdated = isChunkLoadError(error);
 
-    if (import.meta.env.DEV && !notFound && !forbidden) {
+    if (options.debug && !notFound && !forbidden) {
       console.error(error);
     }
 

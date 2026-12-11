@@ -151,7 +151,7 @@ export class ApplicationBuilder {
     }
 
     const ErrorBoundary =
-      this.options.ErrorBoundary ?? createRouteErrorBoundary(this.options.resolveHome ?? (() => "/"));
+      this.options.ErrorBoundary ?? createRouteErrorBoundary(this.options.resolveHome ?? (() => "/"), {debug});
     const Fallback = this.options.HydrateFallback ?? HydrateFallback;
 
     const createRouter = this.options.createRouter ?? ((objects) => createBrowserRouter(objects));
