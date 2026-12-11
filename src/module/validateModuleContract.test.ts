@@ -1,7 +1,7 @@
 import {describe, expect, it, vi} from "vitest";
 
-import {defineModule} from "./ModuleDefinition";
-import {validateModuleContract} from "./validateModuleContract";
+import {defineModule} from "./ModuleDefinition.js";
+import {validateModuleContract} from "./validateModuleContract.js";
 
 const page = async () => ({Component: () => null});
 

@@ -1,4 +1,4 @@
-import {ApplicationBuilder, type ApplicationOptions} from "./ApplicationBuilder";
+import {ApplicationBuilder, type ApplicationOptions} from "./ApplicationBuilder.js";
 
 /**
  * Entry point of the core:

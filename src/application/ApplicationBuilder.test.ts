@@ -7,7 +7,7 @@ import {defineModule, definePlatform} from "@zovuh/react-core/module";
 import {NavigationToken} from "@zovuh/react-core/navigation";
 import {defineLayout, type RouteModule} from "@zovuh/react-core/routing";
 
-import {createApplication} from "./createApplication";
+import {createApplication} from "./createApplication.js";
 
 const page = (): Promise<RouteModule> => Promise.resolve({Component: () => null});
 const Layout = defineLayout({key: "app", lazy: page});

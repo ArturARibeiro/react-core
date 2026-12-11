@@ -3,7 +3,7 @@ import type {Locale} from "@zovuh/react-core/i18n";
 import type {NavigationItem} from "@zovuh/react-core/navigation";
 import type {ChildRouteDefinition, RouteDefinition} from "@zovuh/react-core/routing";
 
-import type {ModuleDefinition} from "./ModuleDefinition";
+import type {ModuleDefinition} from "./ModuleDefinition.js";
 
 export type ModuleContractOptions = {
   readonly defaultLocale: Locale;

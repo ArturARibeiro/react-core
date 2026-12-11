@@ -1,4 +1,4 @@
-import type en from "./en";
+import type en from "./en.js";
 
 declare module "i18next" {
   interface ResourceNamespaceMap {

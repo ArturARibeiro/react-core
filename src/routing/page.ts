@@ -1,6 +1,6 @@
 import type {ComponentType} from "react";
 
-import type {RouteModuleLoader} from "./RouteModule";
+import type {RouteModuleLoader} from "./RouteModule.js";
 
 /**
  * A lazy page for `RouteDefinition.lazy`: loads the chunk and picks the named

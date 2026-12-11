@@ -2,7 +2,7 @@ import type {ComponentType} from "react";
 import {useTranslation} from "react-i18next";
 import {isRouteErrorResponse, Link, useLocation, useRouteError} from "react-router";
 
-import {isChunkLoadError} from "./isChunkLoadError";
+import {isChunkLoadError} from "./isChunkLoadError.js";
 
 export type ResolveHome = (pathname: string) => string;
 

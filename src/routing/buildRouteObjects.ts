@@ -3,8 +3,8 @@ import {data, type LoaderFunctionArgs, type MiddlewareFunction, type RouteObject
 
 import type {AccessRequirement} from "@zovuh/react-core/access";
 
-import type {LayoutDefinition} from "./LayoutDefinition";
-import type {ChildRouteDefinition, RouteDefinition} from "./RouteDefinition";
+import type {LayoutDefinition} from "./LayoutDefinition.js";
+import type {ChildRouteDefinition, RouteDefinition} from "./RouteDefinition.js";
 
 export type RouteObjectOptions = {
   /** Rendered while the first matched route chunk loads. */

@@ -4,7 +4,7 @@ import type {NavigationItem} from "@zovuh/react-core/navigation";
 import type {Platform} from "@zovuh/react-core/platform";
 import type {RouteDefinition} from "@zovuh/react-core/routing";
 
-import type {BootContext} from "./BootContext";
+import type {BootContext} from "./BootContext.js";
 
 export type ServicesHook = (services: ServiceRegistry) => void;
 export type BootHook = (context: BootContext) => void | Promise<void>;

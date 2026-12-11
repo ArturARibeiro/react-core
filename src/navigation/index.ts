@@ -1,3 +1,3 @@
-export type * from "./NavigationItem";
-export type * from "./NavigationSlot";
-export * from "./NavigationRegistry";
+export type * from "./NavigationItem.js";
+export type * from "./NavigationSlot.js";
+export * from "./NavigationRegistry.js";

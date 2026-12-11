@@ -2,10 +2,10 @@ import {describe, expect, it, vi} from "vitest";
 
 import {testPermission} from "@zovuh/react-core/testing";
 
-import {buildRouteObjects} from "./buildRouteObjects";
-import {defineLayout} from "./LayoutDefinition";
-import type {RouteModule} from "./RouteModule";
-import {RouteRegistry} from "./RouteRegistry";
+import {buildRouteObjects} from "./buildRouteObjects.js";
+import {defineLayout} from "./LayoutDefinition.js";
+import type {RouteModule} from "./RouteModule.js";
+import {RouteRegistry} from "./RouteRegistry.js";
 
 const page = (): Promise<RouteModule> => Promise.resolve({Component: () => null});
 const Layout = defineLayout({key: "app", lazy: page});

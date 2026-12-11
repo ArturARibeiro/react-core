@@ -4,7 +4,7 @@ import {createMemoryRouter, type RouteObject} from "react-router";
 import {type Application, type ApplicationOptions, createApplication} from "@zovuh/react-core/application";
 import type {ModuleDefinition, PlatformDefinition} from "@zovuh/react-core/module";
 
-import {createFakePlatform} from "./createFakePlatform";
+import {createFakePlatform} from "./createFakePlatform.js";
 
 export type CreateTestApplicationOptions = {
   readonly modules?: readonly ModuleDefinition[];

@@ -1,7 +1,7 @@
 import type {AccessRequirement} from "@zovuh/react-core/access";
 
-import type {LayoutDefinition} from "./LayoutDefinition";
-import type {RouteModuleLoader} from "./RouteModule";
+import type {LayoutDefinition} from "./LayoutDefinition.js";
+import type {RouteModuleLoader} from "./RouteModule.js";
 
 type RouteBase = {
   /** Checked (by the `AccessPolicy`) before this route or any child loads. */

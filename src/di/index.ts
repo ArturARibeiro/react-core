@@ -1,4 +1,4 @@
-export * from "./ServiceContainer";
-export type * from "./ServiceRegistry";
-export type * from "./ServiceResolver";
-export * from "./Token";
+export * from "./ServiceContainer.js";
+export type * from "./ServiceRegistry.js";
+export type * from "./ServiceResolver.js";
+export * from "./Token.js";

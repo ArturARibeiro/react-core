@@ -1,1 +1,1 @@
-export type * from "./ApplicationSnapshot";
+export type * from "./ApplicationSnapshot.js";

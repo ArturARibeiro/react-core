@@ -1,7 +1,7 @@
 import {AppError} from "@zovuh/react-core/error";
 
-import type {Locale} from "./I18nConfig";
-import type {TranslationLoaders, TranslationResource} from "./TranslationResource";
+import type {Locale} from "./I18nConfig.js";
+import type {TranslationLoaders, TranslationResource} from "./TranslationResource.js";
 
 export type NamespaceResources = Record<string, TranslationResource>;
 

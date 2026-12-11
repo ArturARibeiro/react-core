@@ -4,8 +4,8 @@ import {RouterProvider} from "react-router";
 
 import type {Application} from "@zovuh/react-core/application";
 
-import {DiagnosticsOverlay} from "./DiagnosticsOverlay";
-import {ServiceContext} from "./ServiceContext";
+import {DiagnosticsOverlay} from "./DiagnosticsOverlay.js";
+import {ServiceContext} from "./ServiceContext.js";
 
 export type AppProviders = (children: ReactNode) => ReactNode;
 

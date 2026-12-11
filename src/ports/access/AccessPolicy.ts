@@ -1,6 +1,6 @@
 import {createToken} from "@zovuh/react-core/di";
 
-import type {AccessRequirement} from "./AccessRequirement";
+import type {AccessRequirement} from "./AccessRequirement.js";
 
 export type AccessDecision =
   | {readonly type: "granted"}

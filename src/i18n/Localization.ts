@@ -3,8 +3,8 @@ import {createInstance, type i18n as I18n} from "i18next";
 import {createToken} from "@zovuh/react-core/di";
 import {AppError} from "@zovuh/react-core/error";
 
-import type {I18nConfig, Locale} from "./I18nConfig";
-import type {TranslationRegistry} from "./TranslationRegistry";
+import type {I18nConfig, Locale} from "./I18nConfig.js";
+import type {TranslationRegistry} from "./TranslationRegistry.js";
 
 /**
  * Owns the app's i18next instance (isolated, never the global one) and the

@@ -2,7 +2,7 @@ import {describe, expect, it} from "vitest";
 
 import {isKindAtLeast, testPermission} from "@zovuh/react-core/testing";
 
-import {accessGranted} from "./AccessRequirement";
+import {accessGranted} from "./AccessRequirement.js";
 
 const view = testPermission("news.view");
 const publish = testPermission("news.publish");

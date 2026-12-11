@@ -1,7 +1,7 @@
 import {describe, expect, it} from "vitest";
 
-import {ServiceContainer} from "./ServiceContainer";
-import {createToken} from "./Token";
+import {ServiceContainer} from "./ServiceContainer.js";
+import {createToken} from "./Token.js";
 
 const NumberToken = createToken<number>("Number");
 const TextToken = createToken<string>("Text");

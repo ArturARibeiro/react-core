@@ -1,7 +1,7 @@
-export * from "./buildRouteObjects";
-export * from "./LayoutDefinition";
-export * from "./page";
-export type * from "./RouteDefinition";
-export type * from "./RouteModule";
-export * from "./RoutePrefetcher";
-export * from "./RouteRegistry";
+export * from "./buildRouteObjects.js";
+export * from "./LayoutDefinition.js";
+export * from "./page.js";
+export type * from "./RouteDefinition.js";
+export type * from "./RouteModule.js";
+export * from "./RoutePrefetcher.js";
+export * from "./RouteRegistry.js";

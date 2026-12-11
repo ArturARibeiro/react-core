@@ -1,6 +1,6 @@
 import type {AccessRequirement} from "@zovuh/react-core/access";
 
-import type {RouteModuleLoader} from "./RouteModule";
+import type {RouteModuleLoader} from "./RouteModule.js";
 
 /**
  * A layout route wrapping pages (it renders an `<Outlet />`). A layout with

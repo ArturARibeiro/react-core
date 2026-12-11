@@ -1,7 +1,7 @@
 import {describe, expect, it} from "vitest";
 
-import {Localization} from "./Localization";
-import {TranslationRegistry} from "./TranslationRegistry";
+import {Localization} from "./Localization.js";
+import {TranslationRegistry} from "./TranslationRegistry.js";
 
 const config = {defaultLocale: "pt-BR", supportedLocales: ["pt-BR", "en"]};
 

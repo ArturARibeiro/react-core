@@ -1,4 +1,4 @@
-import type {Locale} from "./I18nConfig";
+import type {Locale} from "./I18nConfig.js";
 
 /** Nested key → message tree of one namespace in one locale. */
 export type TranslationResource = {

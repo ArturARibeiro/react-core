@@ -1,6 +1,6 @@
 import {AppError} from "@zovuh/react-core/error";
 
-import type {ModuleDefinition} from "./ModuleDefinition";
+import type {ModuleDefinition} from "./ModuleDefinition.js";
 
 /**
  * Validates the module list and orders it so each module comes after its

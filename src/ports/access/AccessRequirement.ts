@@ -1,5 +1,5 @@
-import type {PermissionCode} from "./PermissionCatalog";
-import type {PrincipalKind} from "./PrincipalKind";
+import type {PermissionCode} from "./PermissionCatalog.js";
+import type {PrincipalKind} from "./PrincipalKind.js";
 
 /**
  * What a route or navigation item demands. Every listed condition must hold:

@@ -1,4 +1,4 @@
-export type * from "./BootContext";
-export * from "./ModuleDefinition";
-export * from "./resolveModuleGraph";
-export * from "./validateModuleContract";
+export type * from "./BootContext.js";
+export * from "./ModuleDefinition.js";
+export * from "./resolveModuleGraph.js";
+export * from "./validateModuleContract.js";

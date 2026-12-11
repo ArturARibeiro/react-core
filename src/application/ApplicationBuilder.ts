@@ -24,8 +24,8 @@ import {NavigationRegistry, NavigationToken} from "@zovuh/react-core/navigation"
 import {buildRouteObjects, RoutePrefetcherToken, RouteRegistry} from "@zovuh/react-core/routing";
 import {createRouteErrorBoundary, HydrateFallback, type ResolveHome} from "@zovuh/react-core/ui";
 
-import {Application} from "./Application";
-import {declaresAccess} from "./declaresAccess";
+import {Application} from "./Application.js";
+import {declaresAccess} from "./declaresAccess.js";
 
 export type ApplicationOptions = {
   readonly i18n: I18nConfig;

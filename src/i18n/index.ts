@@ -1,5 +1,5 @@
-export type * from "./I18nConfig";
-export * from "./Localization";
-export type * from "./TranslationKey";
-export * from "./TranslationRegistry";
-export type * from "./TranslationResource";
+export type * from "./I18nConfig.js";
+export * from "./Localization.js";
+export type * from "./TranslationKey.js";
+export * from "./TranslationRegistry.js";
+export type * from "./TranslationResource.js";

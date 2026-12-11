@@ -1,4 +1,4 @@
-import type {SessionPrincipal, SessionState} from "./AuthSession";
+import type {SessionPrincipal, SessionState} from "./AuthSession.js";
 
 /** Observable session state shared by the platform adapters. */
 export class SessionStateStore {

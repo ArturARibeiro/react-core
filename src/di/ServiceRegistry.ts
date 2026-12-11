@@ -1,5 +1,5 @@
-import type {ServiceResolver} from "./ServiceResolver";
-import type {Token} from "./Token";
+import type {ServiceResolver} from "./ServiceResolver.js";
+import type {Token} from "./Token.js";
 
 /**
  * Builds a service. Dependencies are resolved lazily inside the factory, so the

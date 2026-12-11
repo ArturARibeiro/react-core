@@ -13,7 +13,7 @@ import {defineLayout} from "@zovuh/react-core/routing";
 import {isKindAtLeast, testPermission} from "@zovuh/react-core/testing";
 import {useNavigation} from "@zovuh/react-core/ui";
 
-import {createApplication} from "./createApplication";
+import {createApplication} from "./createApplication.js";
 
 /** In-memory policy: who is signed in and with which permissions. */
 class FakePolicy implements AccessPolicy {

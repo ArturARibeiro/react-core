@@ -1,7 +1,7 @@
 import {describe, expect, it} from "vitest";
 
-import {defineModule, type ModuleDefinition} from "./ModuleDefinition";
-import {resolveModuleGraph} from "./resolveModuleGraph";
+import {defineModule, type ModuleDefinition} from "./ModuleDefinition.js";
+import {resolveModuleGraph} from "./resolveModuleGraph.js";
 
 const ids = (modules: readonly ModuleDefinition[]) => modules.map((module) => module.id);
 

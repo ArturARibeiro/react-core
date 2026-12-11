@@ -1,8 +1,8 @@
 import {createToken} from "@zovuh/react-core/di";
 import {AppError} from "@zovuh/react-core/error";
 
-import type {NavigationItem} from "./NavigationItem";
-import type {NavigationSlot} from "./NavigationSlot";
+import type {NavigationItem} from "./NavigationItem.js";
+import type {NavigationSlot} from "./NavigationSlot.js";
 
 /** Read-only view exposed to the UI. */
 export interface Navigation {

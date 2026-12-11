@@ -1,2 +1,2 @@
-export * from "./ApiTransport";
-export * from "./RequestScope";
+export * from "./ApiTransport.js";
+export * from "./RequestScope.js";

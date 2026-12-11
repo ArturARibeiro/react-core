@@ -3,7 +3,7 @@ import {useContext} from "react";
 import type {ServiceResolver, Token} from "@zovuh/react-core/di";
 import {AppError} from "@zovuh/react-core/error";
 
-import {ServiceContext} from "./ServiceContext";
+import {ServiceContext} from "./ServiceContext.js";
 
 /** The application container. Prefer `useService(token)`. */
 export function useServices(): ServiceResolver {

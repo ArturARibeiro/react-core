@@ -1,8 +1,8 @@
 import {AppError} from "@zovuh/react-core/error";
 
-import type {ServiceFactory, ServiceRegistry} from "./ServiceRegistry";
-import type {ServiceResolver} from "./ServiceResolver";
-import {type Token, tokenName} from "./Token";
+import type {ServiceFactory, ServiceRegistry} from "./ServiceRegistry.js";
+import type {ServiceResolver} from "./ServiceResolver.js";
+import {type Token, tokenName} from "./Token.js";
 
 type Registration<T> =
   | {readonly kind: "value"; readonly value: T}

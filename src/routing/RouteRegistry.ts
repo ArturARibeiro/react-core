@@ -1,9 +1,9 @@
 import {AppError} from "@zovuh/react-core/error";
 
-import type {LayoutDefinition} from "./LayoutDefinition";
-import type {ChildRouteDefinition, RouteDefinition} from "./RouteDefinition";
-import type {RouteModuleLoader} from "./RouteModule";
-import type {RoutePrefetcher} from "./RoutePrefetcher";
+import type {LayoutDefinition} from "./LayoutDefinition.js";
+import type {ChildRouteDefinition, RouteDefinition} from "./RouteDefinition.js";
+import type {RouteModuleLoader} from "./RouteModule.js";
+import type {RoutePrefetcher} from "./RoutePrefetcher.js";
 
 type Page = {
   readonly owner: string;

@@ -4,7 +4,7 @@ import {type AccessPolicy, AccessPolicyToken} from "@zovuh/react-core/access";
 import type {ServiceResolver} from "@zovuh/react-core/di";
 import {type NavigationItem, type NavigationSlot, NavigationToken} from "@zovuh/react-core/navigation";
 
-import {useServices} from "./useService";
+import {useServices} from "./useService.js";
 
 const noPolicy = {subscribe: () => () => {}, snapshot: () => null};
 

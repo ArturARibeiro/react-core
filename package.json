@@ -34,7 +34,8 @@
   },
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
-    "prepublishOnly": "npm run build",
+    "verify:dist": "node scripts/verify-dist.mjs",
+    "prepublishOnly": "npm run build && npm run verify:dist",
     "test": "vitest run",
     "typecheck": "tsc --noEmit && tsc --noEmit -p examples/host",
     "dev": "vite --config examples/host/vite.config.ts"

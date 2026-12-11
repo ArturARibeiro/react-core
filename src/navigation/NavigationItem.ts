@@ -1,7 +1,7 @@
 import type {AccessRequirement} from "@zovuh/react-core/access";
 import type {TranslationKey} from "@zovuh/react-core/i18n";
 
-import type {NavigationSlot} from "./NavigationSlot";
+import type {NavigationSlot} from "./NavigationSlot.js";
 
 /**
  * A navigation entry contributed by a module. Where it shows up is decided by

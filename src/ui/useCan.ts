@@ -2,7 +2,7 @@ import {useMemo, useSyncExternalStore} from "react";
 
 import {AccessPolicyToken, type AccessRequirement} from "@zovuh/react-core/access";
 
-import {useServices} from "./useService";
+import {useServices} from "./useService.js";
 
 const never = {subscribe: () => () => {}, snapshot: () => null, can: () => false};
 
