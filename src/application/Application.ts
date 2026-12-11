@@ -1,5 +1,5 @@
 import {createElement, StrictMode} from "react";
-import {createRoot} from "react-dom/client";
+import {createRoot, type RootOptions} from "react-dom/client";
 import type {DataRouter} from "react-router";
 
 import type {ServiceContainer, ServiceResolver} from "@zovuh/react-core/di";
@@ -14,6 +14,14 @@ export type ApplicationLifecycle = {
   readonly modules: readonly ModuleDefinition[];
   readonly onMount?: (app: Application) => void | Promise<void>;
   readonly onDispose?: (app: Application) => void | Promise<void>;
+};
+
+export type MountOptions = Pick<
+  RootOptions,
+  "onUncaughtError" | "onCaughtError" | "onRecoverableError" | "identifierPrefix"
+> & {
+  /** Wraps the tree in `<StrictMode>`. Defaults to `true`; turn it off to profile or to avoid double effects. */
+  readonly strictMode?: boolean;
 };
 
 /** A built, ready-to-render application. Create it with `createApplication()`. */
@@ -58,7 +66,7 @@ export class Application {
    * Renders the app into `element`. A second call throws `application_already_mounted`.
    * The returned function unmounts and resolves when `dispose()` finishes.
    */
-  mount(element: Element): () => Promise<void> {
+  mount(element: Element, options: MountOptions = {}): () => Promise<void> {
     if (this.disposed) {
       throw new AppError("application_disposed", "Cannot mount a disposed Application.");
     }
@@ -66,8 +74,10 @@ export class Application {
       throw new AppError("application_already_mounted", "Application is already mounted.");
     }
 
-    const root = createRoot(element);
-    root.render(createElement(StrictMode, null, createElement(AppRoot, {app: this})));
+    const {strictMode = true, ...rootOptions} = options;
+    const root = createRoot(element, definedOnly(rootOptions));
+    const tree = createElement(AppRoot, {app: this});
+    root.render(strictMode ? createElement(StrictMode, null, tree) : tree);
     this.mounted = true;
 
     void Promise.resolve(this.lifecycle.onMount?.(this)).catch((error: unknown) => {
@@ -154,6 +164,11 @@ async function capture(
         : `"${owner}" failed to dispose: ${detail}`;
     failures.push(new AppError(code, message, {cause}));
   }
+}
+
+/** `createRoot` treats an explicit `undefined` option as set; pass only what the caller gave. */
+function definedOnly<T extends object>(options: T): T {
+  return Object.fromEntries(Object.entries(options).filter(([, value]) => value !== undefined)) as T;
 }
 
 function messageOf(error: unknown): string {

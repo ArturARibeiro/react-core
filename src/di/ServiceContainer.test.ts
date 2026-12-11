@@ -1,4 +1,4 @@
-import {describe, expect, it} from "vitest";
+import {describe, expect, it, vi} from "vitest";
 
 import {ServiceContainer} from "./ServiceContainer.js";
 import {createToken} from "./Token.js";
@@ -84,5 +84,59 @@ describe("ServiceContainer", () => {
     expect(() => services.resolve(A)).toThrow(
       expect.objectContaining({code: "service_cycle", message: expect.stringContaining("A → B → A")}),
     );
+  });
+
+  describe("dispose", () => {
+    it("disposes only the singletons that were built, newest first", async () => {
+      const order: string[] = [];
+      const A = createToken<string>("A");
+      const B = createToken<string>("B");
+      const Unused = createToken<string>("Unused");
+      const services = new ServiceContainer()
+        .singleton(A, () => "a", {dispose: (value) => void order.push(value)})
+        .singleton(B, (c) => `b+${c.resolve(A)}`, {dispose: (value) => void order.push(value)})
+        .singleton(Unused, () => "never", {dispose: (value) => void order.push(value)});
+
+      services.resolve(B); // builds A first, then B
+
+      await services.dispose();
+
+      expect(order).toEqual(["b+a", "a"]);
+      expect(() => services.resolve(A)).toThrow(expect.objectContaining({code: "service_missing"}));
+    });
+
+    it("runs every cleanup even if one fails, then reports it", async () => {
+      const ran: string[] = [];
+      const A = createToken<string>("A");
+      const B = createToken<string>("B");
+      const services = new ServiceContainer()
+        .singleton(A, () => "a", {dispose: () => void ran.push("a")})
+        .singleton(B, () => "b", {
+          dispose: () => {
+            throw new Error("socket stuck");
+          },
+        });
+      services.resolve(A);
+      services.resolve(B);
+
+      await expect(services.dispose()).rejects.toMatchObject({
+        code: "service_dispose_failed",
+        message: expect.stringContaining('"B"'),
+      });
+      expect(ran).toEqual(["a"]);
+    });
+
+    it("disposes services when the application is disposed", async () => {
+      const closed = vi.fn();
+      const Socket = createToken<{close(): void}>("Socket");
+      const services = new ServiceContainer().singleton(Socket, () => ({close: closed}), {
+        dispose: (socket) => socket.close(),
+      });
+      services.resolve(Socket);
+
+      await services.dispose();
+
+      expect(closed).toHaveBeenCalledTimes(1);
+    });
   });
 });

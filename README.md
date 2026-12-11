@@ -30,15 +30,13 @@ Public imports stay short (`@zovuh/react-core/api`, …) via `package.json` `exp
 
 `npm test` runs Vitest. `npm run typecheck` checks the library and the host. `npm run dev` serves [`examples/host`](examples/host).
 
-## Install (workspace)
+## Install
 
-```json
-{
-  "dependencies": {
-    "@zovuh/react-core": "*"
-  }
-}
+```bash
+npm i @zovuh/react-core react react-dom react-router i18next react-i18next
 ```
+
+The package is ESM only and ships no runtime dependencies of its own: everything it builds on is a peer.
 
 ## Peers
 
@@ -93,9 +91,40 @@ createApplication({
 });
 ```
 
+`mount(element, options?)` accepts `strictMode` (default `true`) and forwards `onUncaughtError`, `onCaughtError`, `onRecoverableError` and `identifierPrefix` to React's `createRoot`.
+
 `mount()` renders once. Calling it again throws `application_already_mounted`. The function it returns unmounts and resolves when dispose finishes.
 
 `dispose()` runs `onDispose`, then module hooks in **reverse boot order**, then the platform, then the router and the DI container. A hook that throws does not skip the remaining steps. Afterwards `dispose()` rejects with that step's error when only one failed, or with `application_dispose_failed` when several did.
+
+## Startup
+
+`build()` is awaited before the first render, so everything it waits for delays the first screen.
+
+- **Boot is parallel by default.** Modules that do not depend on each other boot together; a module always boots after everything in its `dependsOn`. A level finishes when all of its hooks settled, then a failure is rethrown (first in module order). Set `bootMode: "sequential"` to boot one at a time in dependency order. Do not rely on the registration order between modules that are independent of each other.
+- **`bootTimeoutMs`** turns a hook that never settles into `platform_boot_timeout` / `module_boot_timeout`. The hook is not cancelled; its late result is ignored.
+- **Translations.** The default locale loads while the boot hooks run, and `build()` waits for it before creating the router. A `boot` hook that translates should `await services.resolve(LocalizationToken).ready` first.
+- **`lazyTranslations: true`** on a module loads its namespace when one of its routes is about to render, instead of at startup. Use it for modules whose text only appears on their own pages: navigation labels and anything shown by the shell stay untranslated until the module's first route loads.
+
+```ts
+createApplication({
+  i18n: {defaultLocale: "en", supportedLocales: ["en", "pt-BR"]},
+  bootMode: "parallel", // default
+  bootTimeoutMs: 10_000,
+});
+```
+
+## Services that need cleanup
+
+```ts
+services.singleton(SocketToken, () => openSocket(), {dispose: (socket) => socket.close()});
+```
+
+On `dispose()`, after modules and the platform, the container disposes the singletons that were actually created, newest first. A failing cleanup does not stop the others.
+
+## Access checks and cost
+
+`AccessPolicy.authorize()` runs for every guarded route that matches a navigation (layout and page), so it is on the navigation hot path. Answer it from memory (cache the session and permissions in the policy); it should not hit the network on every call. `can()` and `snapshot()` are synchronous and run during render.
 
 ## Diagnostics
 
@@ -171,6 +200,10 @@ declare module "@zovuh/react-core/config/AppConfig" {
   }
 }
 ```
+
+## Ideas not built yet
+
+- Modules loaded on demand (`useModules([() => import("./news")])`), so a disabled module ships no code. It needs a lazy wrapper with `id`, `enabled` and `dependsOn` known up front.
 
 ## Roadmap (later)
 

@@ -1,9 +1,15 @@
+const MESSAGES = [
+  // Vite / native ESM: Chrome, Firefox, Safari.
+  /dynamically imported module/i,
+  /importing a module script failed/i,
+  // webpack / Next / Rspack.
+  /loading (css )?chunk [\w./-]+ failed/i,
+];
+
 /** True when a lazy `import()` failed, typically because a deploy replaced the chunk. */
 export function isChunkLoadError(error: unknown): boolean {
-  return (
-    error instanceof Error &&
-    /dynamically imported module|Importing a module script failed|error loading dynamically imported module/i.test(
-      error.message,
-    )
-  );
+  if (!(error instanceof Error)) {
+    return false;
+  }
+  return error.name === "ChunkLoadError" || MESSAGES.some((pattern) => pattern.test(error.message));
 }

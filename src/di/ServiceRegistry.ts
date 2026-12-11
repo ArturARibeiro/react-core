@@ -7,10 +7,18 @@ import type {Token} from "./Token.js";
  */
 export type ServiceFactory<T> = (services: ServiceResolver) => T;
 
+export type SingletonOptions<T> = {
+  /** Releases what the instance holds (connections, timers, listeners). */
+  readonly dispose?: (instance: T) => void | Promise<void>;
+};
+
 /** Write side of the container: what platforms and modules use to bind ports to adapters. */
 export interface ServiceRegistry {
-  /** One instance, created on first resolve. */
-  singleton<T>(token: Token<T>, factory: ServiceFactory<T>): this;
+  /**
+   * One instance, created on first resolve. `options.dispose` runs when the application is
+   * disposed, for instances that were actually created, newest first.
+   */
+  singleton<T>(token: Token<T>, factory: ServiceFactory<T>, options?: SingletonOptions<T>): this;
   /** A new instance on every resolve. */
   transient<T>(token: Token<T>, factory: ServiceFactory<T>): this;
   /** An already-built value. */

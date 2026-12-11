@@ -1,12 +1,18 @@
 import {AppError} from "@zovuh/react-core/error";
 
-import type {ServiceFactory, ServiceRegistry} from "./ServiceRegistry.js";
+import type {ServiceFactory, ServiceRegistry, SingletonOptions} from "./ServiceRegistry.js";
 import type {ServiceResolver} from "./ServiceResolver.js";
 import {type Token, tokenName} from "./Token.js";
 
 type Registration<T> =
   | {readonly kind: "value"; readonly value: T}
-  | {readonly kind: "singleton"; readonly factory: ServiceFactory<T>; created: boolean; instance?: T}
+  | {
+      readonly kind: "singleton";
+      readonly factory: ServiceFactory<T>;
+      readonly dispose?: (instance: T) => void | Promise<void>;
+      created: boolean;
+      instance?: T;
+    }
   | {readonly kind: "transient"; readonly factory: ServiceFactory<T>};
 
 /**
@@ -20,11 +26,19 @@ type Registration<T> =
 export class ServiceContainer implements ServiceRegistry, ServiceResolver {
   private readonly registrations = new Map<Token<unknown>, Registration<unknown>>();
   private readonly resolving: Token<unknown>[] = [];
+  /** Cleanups of the singletons built so far, in creation order. */
+  private readonly disposers: {readonly name: string; readonly run: () => void | Promise<void>}[] = [];
   private sealed = false;
 
-  singleton<T>(token: Token<T>, factory: ServiceFactory<T>): this {
+  singleton<T>(token: Token<T>, factory: ServiceFactory<T>, options: SingletonOptions<T> = {}): this {
     this.assertCanRegister(token);
-    this.registrations.set(token, {kind: "singleton", factory, created: false});
+    this.registrations.set(token, {
+      kind: "singleton",
+      factory,
+      // The map stores registrations as `Registration<unknown>`; each token keeps its own `T`.
+      dispose: options.dispose as ((instance: unknown) => void | Promise<void>) | undefined,
+      created: false,
+    });
     return this;
   }
 
@@ -65,6 +79,10 @@ export class ServiceContainer implements ServiceRegistry, ServiceResolver {
       if (registration.kind === "singleton") {
         registration.instance = instance;
         registration.created = true;
+        const {dispose} = registration;
+        if (dispose) {
+          this.disposers.push({name: tokenName(token), run: () => dispose(instance)});
+        }
       }
       return instance;
     } finally {
@@ -86,8 +104,32 @@ export class ServiceContainer implements ServiceRegistry, ServiceResolver {
     this.sealed = true;
   }
 
+  /**
+   * Disposes the singletons that were built and asked for it, newest first, then clears the
+   * container. A failing cleanup does not stop the others; failures are reported together.
+   */
   async dispose(): Promise<void> {
+    const pending = this.disposers.splice(0).reverse();
     this.registrations.clear();
+
+    const failures: AppError[] = [];
+    for (const {name, run} of pending) {
+      try {
+        await run();
+      } catch (cause) {
+        const detail = cause instanceof Error ? cause.message : String(cause);
+        failures.push(new AppError("service_dispose_failed", `"${name}" failed to dispose: ${detail}`, {cause}));
+      }
+    }
+
+    if (failures.length === 1) {
+      throw failures[0];
+    }
+    if (failures.length > 1) {
+      throw new AppError("service_dispose_failed", failures.map((failure) => failure.message).join(" "), {
+        cause: failures[0],
+      });
+    }
   }
 
   private assertCanRegister(token: Token<unknown>): void {
