@@ -30,6 +30,8 @@ Public imports stay short (`@zovuh/react-core/api`, …) via `package.json` `exp
 
 `npm test` runs Vitest. `npm run typecheck` checks the library and the host. `npm run dev` serves [`examples/host`](examples/host).
 
+`npm run ci` runs what the CI workflow runs (typecheck, tests, build, `verify:dist`, `publint` + `attw`, size budget). `npm run bench` measures build time for 500 modules, boot time (parallel vs sequential) and `resolve` against the built package; compare runs on the same machine before and after a change.
+
 ## Install
 
 ```bash

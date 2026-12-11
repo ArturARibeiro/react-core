@@ -21,12 +21,58 @@ export function isDynamicPath(path: string): boolean {
   return /[:*]/.test(path);
 }
 
-/** Finds the pattern in `patterns` that matches the concrete `pathname`, if any. */
-export function matchPattern(patterns: Iterable<string>, pathname: string): string | undefined {
+type IndexedPattern = {readonly pattern: string; readonly order: number};
+
+/** First path segment, lower-cased because route matching ignores case. */
+function headOf(path: string): string {
+  return (path.split("/", 2)[1] ?? "").toLowerCase();
+}
+
+/**
+ * Builds a function that finds the pattern matching a concrete pathname. Patterns are grouped
+ * by their first segment when that segment is static, so a lookup only tries the few patterns
+ * that can match instead of compiling every pattern of every module. Among the candidates the
+ * earliest pattern wins, exactly as a linear scan would.
+ */
+export function createPatternMatcher(patterns: Iterable<string>): (pathname: string) => string | undefined {
+  const byHead = new Map<string, IndexedPattern[]>();
+  const loose: IndexedPattern[] = [];
+  let order = 0;
+
   for (const pattern of patterns) {
-    if (matchPath({path: pattern, end: true}, pathname)) {
-      return pattern;
+    const entry = {pattern, order: order++};
+    const head = headOf(pattern);
+    if (/[:*]/.test(head)) {
+      loose.push(entry);
+    } else {
+      const bucket = byHead.get(head);
+      if (bucket) {
+        bucket.push(entry);
+      } else {
+        byHead.set(head, [entry]);
+      }
     }
   }
-  return undefined;
+
+  const none: IndexedPattern[] = [];
+
+  return (pathname) => {
+    const own = byHead.get(headOf(pathname)) ?? none;
+    let a = 0;
+    let b = 0;
+
+    while (a < own.length || b < loose.length) {
+      const takeOwn = b >= loose.length || (a < own.length && (own[a] as IndexedPattern).order < (loose[b] as IndexedPattern).order);
+      const {pattern} = takeOwn ? (own[a++] as IndexedPattern) : (loose[b++] as IndexedPattern);
+      if (matchPath({path: pattern, end: true}, pathname)) {
+        return pattern;
+      }
+    }
+    return undefined;
+  };
+}
+
+/** Finds the pattern in `patterns` that matches the concrete `pathname`, if any. */
+export function matchPattern(patterns: Iterable<string>, pathname: string): string | undefined {
+  return createPatternMatcher(patterns)(pathname);
 }

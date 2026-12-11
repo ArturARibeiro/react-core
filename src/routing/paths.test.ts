@@ -1,6 +1,7 @@
+import {matchPath} from "react-router";
 import {describe, expect, it} from "vitest";
 
-import {isDynamicPath, joinPath, matchPattern, normalizePath, pathnameOf} from "./paths.js";
+import {createPatternMatcher, isDynamicPath, joinPath, matchPattern, normalizePath, pathnameOf} from "./paths.js";
 
 describe("paths", () => {
   it("normalizes blanks and trailing slashes", () => {
@@ -25,5 +26,52 @@ describe("paths", () => {
     expect(isDynamicPath("/news")).toBe(false);
     expect(matchPattern(["/a/:id", "/b/:id"], "/b/9")).toBe("/b/:id");
     expect(matchPattern(["/a/:id"], "/a/9/extra")).toBeUndefined();
+  });
+
+  describe("createPatternMatcher", () => {
+    const patterns = [
+      "/:locale/home",
+      "/news/:id",
+      "/news/:id/edit",
+      "/News/archive/:year",
+      "/docs/*",
+      "/*",
+      "/users/:id?",
+      "/",
+    ];
+    const linear = (pathname: string) => patterns.find((pattern) => matchPath({path: pattern, end: true}, pathname));
+    const match = createPatternMatcher(patterns);
+
+    it.each([
+      "/",
+      "/en/home",
+      "/news/42",
+      "/news/42/edit",
+      "/NEWS/42",
+      "/news/archive/2020",
+      "/docs/a/b/c",
+      "/users",
+      "/users/7",
+      "/users/7/extra",
+      "/nothing/here",
+    ])("agrees with a linear scan for %s", (pathname) => {
+      expect(match(pathname)).toBe(linear(pathname));
+    });
+
+    it("lets the earliest pattern win across static and dynamic first segments", () => {
+      expect(createPatternMatcher(["/:any/x", "/a/x"])("/a/x")).toBe("/:any/x");
+      expect(createPatternMatcher(["/a/x", "/:any/x"])("/a/x")).toBe("/a/x");
+    });
+
+    it("does not compile every pattern for one lookup", () => {
+      const many = Array.from({length: 2000}, (_, i) => `/m${i}/r/:id`);
+      const lookup = createPatternMatcher(many);
+      const started = performance.now();
+      for (let i = 0; i < 2000; i++) {
+        lookup(`/m${i}/r/1`);
+      }
+      // A linear scan does ~2M matchPath calls here (seconds); the index does 2000.
+      expect(performance.now() - started).toBeLessThan(500);
+    });
   });
 });

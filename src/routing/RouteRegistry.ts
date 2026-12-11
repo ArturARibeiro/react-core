@@ -2,7 +2,7 @@ import {AppError} from "@zovuh/react-core/error";
 
 import type {LayoutDefinition} from "./LayoutDefinition.js";
 import type {ChildRouteDefinition, RouteDefinition} from "./RouteDefinition.js";
-import {isDynamicPath, joinPath, matchPattern, normalizePath, pathnameOf} from "./paths.js";
+import {createPatternMatcher, isDynamicPath, joinPath, normalizePath, pathnameOf} from "./paths.js";
 import type {RouteModuleLoader} from "./RouteModule.js";
 import type {RoutePrefetcher} from "./RoutePrefetcher.js";
 
@@ -19,7 +19,7 @@ export class RouteRegistry implements RoutePrefetcher {
   private readonly layouts = new Map<string, LayoutDefinition>();
   private readonly warmed = new Set<string>();
   private readonly owners = new Map<RouteDefinition, string>();
-  private dynamic: string[] | undefined;
+  private matchDynamic: ((pathname: string) => string | undefined) | undefined;
 
   /** The module that contributed `route`. */
   ownerOf(route: RouteDefinition): string | undefined {
@@ -38,7 +38,7 @@ export class RouteRegistry implements RoutePrefetcher {
     this.definitions.push(route);
     this.owners.set(route, owner);
     pages.forEach((page, path) => this.pages.set(path, page));
-    this.dynamic = undefined;
+    this.matchDynamic = undefined;
   }
 
   routes(): readonly RouteDefinition[] {
@@ -58,7 +58,7 @@ export class RouteRegistry implements RoutePrefetcher {
    */
   prefetch(path: string): void {
     const pathname = pathnameOf(path);
-    const key = this.pages.has(pathname) ? pathname : matchPattern(this.dynamicPaths(), pathname);
+    const key = this.pages.has(pathname) ? pathname : this.dynamicMatcher()(pathname);
     const page = key === undefined ? undefined : this.pages.get(key);
 
     if (key === undefined || !page || this.warmed.has(key)) {
@@ -72,9 +72,9 @@ export class RouteRegistry implements RoutePrefetcher {
     });
   }
 
-  private dynamicPaths(): string[] {
-    this.dynamic ??= Array.from(this.pages.keys()).filter(isDynamicPath);
-    return this.dynamic;
+  private dynamicMatcher(): (pathname: string) => string | undefined {
+    this.matchDynamic ??= createPatternMatcher(Array.from(this.pages.keys()).filter(isDynamicPath));
+    return this.matchDynamic;
   }
 
   private collectPages(

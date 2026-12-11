@@ -1,0 +1,57 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: Node ${{ matrix.node }} / react-router ${{ matrix.router }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        node: [20, 22]
+        router: ["8", "7"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+          cache: npm
+      - run: npm ci
+      # The lockfile pins react-router 8; the peer range also promises 7.
+      - name: Use react-router ${{ matrix.router }}
+        if: matrix.router != '8'
+        run: npm install --no-save react-router@${{ matrix.router }}
+      - name: Typecheck
+        if: matrix.router == '8'
+        run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+      - run: npm run verify:dist
+
+  package:
+    name: Package quality
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - name: publint and Are The Types Wrong
+        run: npm run lint:package
+      - name: Size budget
+        run: npm run size

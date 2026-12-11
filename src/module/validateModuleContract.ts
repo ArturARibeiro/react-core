@@ -3,9 +3,9 @@ import type {Locale} from "@zovuh/react-core/i18n";
 import type {NavigationItem} from "@zovuh/react-core/navigation";
 import {
   type ChildRouteDefinition,
+  createPatternMatcher,
   isDynamicPath,
   joinPath,
-  matchPattern,
   normalizePath,
   pathnameOf,
   type RouteDefinition,
@@ -107,7 +107,7 @@ function walkNav(
   strict: boolean,
 ): void {
   const path = pathnameOf(item.to);
-  const route = routesByPath.get(path) ?? routesByPath.get(matchPattern(dynamicRoutePaths(routesByPath), path) ?? "");
+  const route = routesByPath.get(path) ?? routesByPath.get(dynamicRouteMatcher(routesByPath)(path) ?? "");
   if (route) {
     const navHasAccess = Boolean(item.access);
     if (navHasAccess !== route.access) {
@@ -124,13 +124,13 @@ function walkNav(
   item.children?.forEach((child) => walkNav(child, moduleId, routesByPath, strict));
 }
 
-/** Route patterns with `:param` / `*` segments, computed once per map. */
-const dynamicCache = new WeakMap<Map<string, RouteAccess>, string[]>();
-function dynamicRoutePaths(routesByPath: Map<string, RouteAccess>): string[] {
-  let paths = dynamicCache.get(routesByPath);
-  if (!paths) {
-    paths = Array.from(routesByPath.keys()).filter(isDynamicPath);
-    dynamicCache.set(routesByPath, paths);
+/** Matcher for the route patterns with `:param` / `*` segments, built once per map. */
+const matcherCache = new WeakMap<Map<string, RouteAccess>, (pathname: string) => string | undefined>();
+function dynamicRouteMatcher(routesByPath: Map<string, RouteAccess>): (pathname: string) => string | undefined {
+  let matcher = matcherCache.get(routesByPath);
+  if (!matcher) {
+    matcher = createPatternMatcher(Array.from(routesByPath.keys()).filter(isDynamicPath));
+    matcherCache.set(routesByPath, matcher);
   }
-  return paths;
+  return matcher;
 }
