@@ -26,9 +26,7 @@ export class NavigationRegistry implements Navigation {
     let items = this.bySlot.get(slot);
 
     if (!items) {
-      items = this.itemsList
-        .filter((item) => item.slots.includes(slot))
-        .sort((a, b) => (a.order ?? Number.MAX_SAFE_INTEGER) - (b.order ?? Number.MAX_SAFE_INTEGER));
+      items = sortByOrder(this.itemsList.filter((item) => item.slots.includes(slot))).map(withSortedChildren);
       this.bySlot.set(slot, items);
     }
 
@@ -74,4 +72,18 @@ export class NavigationRegistry implements Navigation {
     this.owners.set(item.id, owner);
     item.children?.forEach((child) => this.claimIds(child, owner));
   }
+}
+
+function sortByOrder(items: readonly NavigationItem[]): NavigationItem[] {
+  return [...items].sort((a, b) => (a.order ?? Number.MAX_SAFE_INTEGER) - (b.order ?? Number.MAX_SAFE_INTEGER));
+}
+
+/** Children follow `order` like root items do. Items are copied only when something has to move. */
+function withSortedChildren(item: NavigationItem): NavigationItem {
+  if (!item.children || item.children.length === 0) {
+    return item;
+  }
+  const children = sortByOrder(item.children).map(withSortedChildren);
+  const unchanged = children.every((child, index) => child === item.children?.[index]);
+  return unchanged ? item : {...item, children};
 }

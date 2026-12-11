@@ -24,6 +24,29 @@ describe("ServiceContainer", () => {
     expect(calls).toBe(1);
   });
 
+  it("builds a singleton once even when its factory returns undefined", () => {
+    const MaybeToken = createToken<string | undefined>("Maybe");
+    let calls = 0;
+    const services = new ServiceContainer().singleton(MaybeToken, () => {
+      calls++;
+      return undefined;
+    });
+
+    expect(services.resolve(MaybeToken)).toBeUndefined();
+    expect(services.resolve(MaybeToken)).toBeUndefined();
+    expect(calls).toBe(1);
+  });
+
+  it("still reports a cycle that goes through a singleton being built", () => {
+    const A = createToken<number>("A");
+    const B = createToken<number>("B");
+    const services = new ServiceContainer()
+      .singleton(A, (c) => c.resolve(B))
+      .singleton(B, (c) => c.resolve(A));
+
+    expect(() => services.resolve(A)).toThrow(expect.objectContaining({code: "service_cycle"}));
+  });
+
   it("creates a new instance per resolve for transient services", () => {
     const ObjectToken = createToken<object>("Object");
     const services = new ServiceContainer().transient(ObjectToken, () => ({}));

@@ -1,7 +1,15 @@
 import {AppError} from "@zovuh/react-core/error";
 import type {Locale} from "@zovuh/react-core/i18n";
 import type {NavigationItem} from "@zovuh/react-core/navigation";
-import type {ChildRouteDefinition, RouteDefinition} from "@zovuh/react-core/routing";
+import {
+  type ChildRouteDefinition,
+  isDynamicPath,
+  joinPath,
+  matchPattern,
+  normalizePath,
+  pathnameOf,
+  type RouteDefinition,
+} from "@zovuh/react-core/routing";
 
 import type {ModuleDefinition} from "./ModuleDefinition.js";
 
@@ -98,8 +106,8 @@ function walkNav(
   routesByPath: Map<string, RouteAccess>,
   strict: boolean,
 ): void {
-  const path = normalizePath(item.to);
-  const route = routesByPath.get(path);
+  const path = pathnameOf(item.to);
+  const route = routesByPath.get(path) ?? routesByPath.get(matchPattern(dynamicRoutePaths(routesByPath), path) ?? "");
   if (route) {
     const navHasAccess = Boolean(item.access);
     if (navHasAccess !== route.access) {
@@ -116,11 +124,13 @@ function walkNav(
   item.children?.forEach((child) => walkNav(child, moduleId, routesByPath, strict));
 }
 
-function normalizePath(path: string): string {
-  const trimmed = path.trim().replace(/\/+$/, "");
-  return trimmed === "" ? "/" : trimmed;
-}
-
-function joinPath(parent: string, child: string): string {
-  return normalizePath(`${parent.replace(/\/+$/, "")}/${child.replace(/^\/+/, "")}`);
+/** Route patterns with `:param` / `*` segments, computed once per map. */
+const dynamicCache = new WeakMap<Map<string, RouteAccess>, string[]>();
+function dynamicRoutePaths(routesByPath: Map<string, RouteAccess>): string[] {
+  let paths = dynamicCache.get(routesByPath);
+  if (!paths) {
+    paths = Array.from(routesByPath.keys()).filter(isDynamicPath);
+    dynamicCache.set(routesByPath, paths);
+  }
+  return paths;
 }

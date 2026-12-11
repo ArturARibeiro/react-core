@@ -38,7 +38,11 @@ export function useNavigation(slot: NavigationSlot): readonly NavigationItem[] {
     return {subscribe: source.subscribe.bind(source), snapshot: source.snapshot.bind(source)};
   }, [policy]);
 
-  useSyncExternalStore(store.subscribe, store.snapshot);
+  // `snapshot()` changes whenever `can()` may answer differently, so it is the cache key.
+  const version = useSyncExternalStore(store.subscribe, store.snapshot);
+  const items = services.resolve(NavigationToken).items(slot);
 
-  return filterByAccess(services.resolve(NavigationToken).items(slot), policy);
+  // Same reference while nothing relevant changed, so memoized consumers do not re-render.
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- `version` is the invalidation signal.
+  return useMemo(() => filterByAccess(items, policy), [items, policy, version]);
 }

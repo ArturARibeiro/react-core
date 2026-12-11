@@ -6,7 +6,7 @@ import {type Token, tokenName} from "./Token.js";
 
 type Registration<T> =
   | {readonly kind: "value"; readonly value: T}
-  | {readonly kind: "singleton"; readonly factory: ServiceFactory<T>; instance?: T}
+  | {readonly kind: "singleton"; readonly factory: ServiceFactory<T>; created: boolean; instance?: T}
   | {readonly kind: "transient"; readonly factory: ServiceFactory<T>};
 
 /**
@@ -24,7 +24,7 @@ export class ServiceContainer implements ServiceRegistry, ServiceResolver {
 
   singleton<T>(token: Token<T>, factory: ServiceFactory<T>): this {
     this.assertCanRegister(token);
-    this.registrations.set(token, {kind: "singleton", factory});
+    this.registrations.set(token, {kind: "singleton", factory, created: false});
     return this;
   }
 
@@ -46,6 +46,14 @@ export class ServiceContainer implements ServiceRegistry, ServiceResolver {
       throw new AppError("service_missing", `No service registered for token "${tokenName(token)}".`);
     }
 
+    // Hot path (guards, hooks): nothing to build, so no cycle bookkeeping either.
+    if (registration.kind === "value") {
+      return registration.value;
+    }
+    if (registration.kind === "singleton" && registration.created) {
+      return registration.instance as T;
+    }
+
     if (this.resolving.includes(token)) {
       const path = [...this.resolving, token].map(tokenName).join(" → ");
       throw new AppError("service_cycle", `Circular service dependency: ${path}.`);
@@ -53,17 +61,11 @@ export class ServiceContainer implements ServiceRegistry, ServiceResolver {
 
     this.resolving.push(token);
     try {
-      if (registration.kind === "value") {
-        return registration.value;
-      }
-      if (registration.kind === "transient") {
-        return registration.factory(this);
-      }
-      if (registration.instance !== undefined) {
-        return registration.instance;
-      }
       const instance = registration.factory(this);
-      registration.instance = instance;
+      if (registration.kind === "singleton") {
+        registration.instance = instance;
+        registration.created = true;
+      }
       return instance;
     } finally {
       this.resolving.pop();

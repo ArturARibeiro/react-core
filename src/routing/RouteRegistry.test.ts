@@ -77,6 +77,65 @@ describe("RouteRegistry", () => {
     expect(parent).toHaveBeenCalledTimes(1);
     expect(child).toHaveBeenCalledTimes(1);
   });
+
+  it("prefetches a concrete URL through the :param pattern that matches it, once per page", () => {
+    const parent = vi.fn(page);
+    const child = vi.fn(page);
+    const registry = new RouteRegistry();
+    registry.add({path: "/news", lazy: parent, children: [{path: ":id", lazy: child}]}, "news");
+
+    registry.prefetch("/news/42");
+    registry.prefetch("/news/43/?tab=1#top"); // another id, same page; query and hash are ignored
+
+    expect(parent).toHaveBeenCalledTimes(1);
+    expect(child).toHaveBeenCalledTimes(1);
+  });
+
+  it("prefers an exact page over a pattern that also matches", () => {
+    const exact = vi.fn(page);
+    const dynamic = vi.fn(page);
+    const registry = new RouteRegistry();
+    registry.add({path: "/news/new", lazy: exact}, "news");
+    registry.add({path: "/news/:id", lazy: dynamic}, "news");
+
+    registry.prefetch("/news/new");
+
+    expect(exact).toHaveBeenCalledTimes(1);
+    expect(dynamic).not.toHaveBeenCalled();
+  });
+
+  it("finds patterns of routes added after an earlier prefetch", () => {
+    const late = vi.fn(page);
+    const registry = new RouteRegistry();
+    registry.add({path: "/a/:id", lazy: page}, "a");
+    registry.prefetch("/b/1");
+    registry.add({path: "/b/:id", lazy: late}, "b");
+
+    registry.prefetch("/b/1");
+
+    expect(late).toHaveBeenCalledTimes(1);
+  });
+
+  it("retries a page whose chunk failed to load", async () => {
+    let attempts = 0;
+    const flaky = vi.fn(async (): Promise<RouteModule> => {
+      attempts += 1;
+      if (attempts === 1) {
+        throw new Error("offline");
+      }
+      return {Component: () => null};
+    });
+    const registry = new RouteRegistry();
+    registry.add({path: "/x/:id", lazy: flaky}, "x");
+
+    registry.prefetch("/x/1");
+    await vi.waitFor(() => expect(flaky).toHaveBeenCalledTimes(1));
+    await Promise.resolve();
+    await Promise.resolve();
+    registry.prefetch("/x/2");
+
+    expect(flaky).toHaveBeenCalledTimes(2);
+  });
 });
 
 describe("buildRouteObjects", () => {

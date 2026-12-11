@@ -2,6 +2,7 @@ import {AppError} from "@zovuh/react-core/error";
 
 import type {LayoutDefinition} from "./LayoutDefinition.js";
 import type {ChildRouteDefinition, RouteDefinition} from "./RouteDefinition.js";
+import {isDynamicPath, joinPath, matchPattern, normalizePath, pathnameOf} from "./paths.js";
 import type {RouteModuleLoader} from "./RouteModule.js";
 import type {RoutePrefetcher} from "./RoutePrefetcher.js";
 
@@ -11,15 +12,6 @@ type Page = {
   readonly chunks: readonly RouteModuleLoader[];
 };
 
-function normalizePath(path: string): string {
-  const trimmed = path.trim().replace(/\/+$/, "");
-  return trimmed === "" ? "/" : trimmed;
-}
-
-function joinPath(parent: string, child: string): string {
-  return normalizePath(`${parent.replace(/\/+$/, "")}/${child.replace(/^\/+/, "")}`);
-}
-
 /** Collects the routes contributed by every module and validates them as they arrive. */
 export class RouteRegistry implements RoutePrefetcher {
   private readonly definitions: RouteDefinition[] = [];
@@ -27,6 +19,7 @@ export class RouteRegistry implements RoutePrefetcher {
   private readonly layouts = new Map<string, LayoutDefinition>();
   private readonly warmed = new Set<string>();
   private readonly owners = new Map<RouteDefinition, string>();
+  private dynamic: string[] | undefined;
 
   /** The module that contributed `route`. */
   ownerOf(route: RouteDefinition): string | undefined {
@@ -45,6 +38,7 @@ export class RouteRegistry implements RoutePrefetcher {
     this.definitions.push(route);
     this.owners.set(route, owner);
     pages.forEach((page, path) => this.pages.set(path, page));
+    this.dynamic = undefined;
   }
 
   routes(): readonly RouteDefinition[] {
@@ -58,11 +52,16 @@ export class RouteRegistry implements RoutePrefetcher {
     );
   }
 
+  /**
+   * Warms the chunks of the page at `path` (a concrete URL such as `/news/42` also finds
+   * `/news/:id`). Unknown paths do nothing. Repeated calls for the same page share one load.
+   */
   prefetch(path: string): void {
-    const key = normalizePath(path);
-    const page = this.pages.get(key);
+    const pathname = pathnameOf(path);
+    const key = this.pages.has(pathname) ? pathname : matchPattern(this.dynamicPaths(), pathname);
+    const page = key === undefined ? undefined : this.pages.get(key);
 
-    if (!page || this.warmed.has(key)) {
+    if (key === undefined || !page || this.warmed.has(key)) {
       return;
     }
 
@@ -71,6 +70,11 @@ export class RouteRegistry implements RoutePrefetcher {
       // Allow a later retry (e.g. after a flaky network).
       this.warmed.delete(key);
     });
+  }
+
+  private dynamicPaths(): string[] {
+    this.dynamic ??= Array.from(this.pages.keys()).filter(isDynamicPath);
+    return this.dynamic;
   }
 
   private collectPages(

@@ -53,4 +53,28 @@ describe("validateModuleContract", () => {
       expect.objectContaining({code: "nav_access_mismatch"}),
     );
   });
+
+  it("matches navigation targets against :param routes when checking access", () => {
+    const module = defineModule({
+      id: "feed",
+      routes: [{path: "/news/:id", lazy: page, access: {permission: "x" as never}}],
+      navigation: [{id: "news-42", label: "core:loading", to: "/news/42?tab=1", slots: ["sidebar"]}],
+    });
+
+    expect(() => validateModuleContract([module], {defaultLocale: "pt-BR", strictAccessAlignment: true})).toThrow(
+      expect.objectContaining({code: "nav_access_mismatch"}),
+    );
+  });
+
+  it("accepts a navigation target that agrees with its :param route", () => {
+    const module = defineModule({
+      id: "feed",
+      routes: [{path: "/news/:id", lazy: page}],
+      navigation: [{id: "news-42", label: "core:loading", to: "/news/42", slots: ["sidebar"]}],
+    });
+
+    expect(() =>
+      validateModuleContract([module], {defaultLocale: "pt-BR", strictAccessAlignment: true}),
+    ).not.toThrow();
+  });
 });
