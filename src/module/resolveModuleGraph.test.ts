@@ -1,7 +1,7 @@
 import {describe, expect, it} from "vitest";
 
 import {defineModule, type ModuleDefinition} from "./ModuleDefinition.js";
-import {resolveModuleGraph} from "./resolveModuleGraph.js";
+import {groupByDependencyLevel, resolveModuleGraph} from "./resolveModuleGraph.js";
 
 const ids = (modules: readonly ModuleDefinition[]) => modules.map((module) => module.id);
 
@@ -39,5 +39,25 @@ describe("resolveModuleGraph", () => {
     expect(() => resolveModuleGraph([a, b])).toThrow(
       expect.objectContaining({code: "module_cycle", message: expect.stringContaining("a → b → a")}),
     );
+  });
+});
+
+describe("groupByDependencyLevel", () => {
+  it("puts a module one level after its deepest dependency", () => {
+    const base = defineModule({id: "base"});
+    const side = defineModule({id: "side"});
+    const mid = defineModule({id: "mid", dependsOn: [base]});
+    const top = defineModule({id: "top", dependsOn: [mid, side]});
+
+    const levels = groupByDependencyLevel(resolveModuleGraph([top, mid, side, base]));
+
+    expect(levels.map((level) => level.map((module) => module.id).sort())).toEqual([["base", "side"], ["mid"], ["top"]]);
+  });
+
+  it("ignores dependencies that are not in the list (disabled modules)", () => {
+    const off = defineModule({id: "off"});
+    const on = defineModule({id: "on", dependsOn: [off]});
+
+    expect(groupByDependencyLevel([on]).map((level) => level.map((module) => module.id))).toEqual([["on"]]);
   });
 });

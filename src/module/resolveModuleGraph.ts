@@ -50,3 +50,28 @@ export function resolveModuleGraph(modules: readonly ModuleDefinition[]): readon
   modules.forEach(visit);
   return ordered;
 }
+
+/**
+ * Groups modules (already in dependency order) into levels: a module sits one level
+ * after the deepest of its dependencies. Modules in the same level do not depend on
+ * each other, so they can boot at the same time. Dependencies that are not in
+ * `modules` (for example, disabled ones) are ignored.
+ */
+export function groupByDependencyLevel(modules: readonly ModuleDefinition[]): readonly (readonly ModuleDefinition[])[] {
+  const levelOf = new Map<string, number>();
+  const levels: ModuleDefinition[][] = [];
+
+  for (const module of modules) {
+    let level = 0;
+    for (const dependency of module.dependsOn ?? []) {
+      const dependencyLevel = levelOf.get(dependency.id);
+      if (dependencyLevel !== undefined) {
+        level = Math.max(level, dependencyLevel + 1);
+      }
+    }
+    levelOf.set(module.id, level);
+    (levels[level] ??= []).push(module);
+  }
+
+  return levels;
+}

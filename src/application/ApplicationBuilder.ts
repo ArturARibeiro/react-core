@@ -16,6 +16,7 @@ import {type I18nConfig, Localization, LocalizationToken, TranslationRegistry} f
 import {
   type BootHook,
   type ModuleDefinition,
+  groupByDependencyLevel,
   type PlatformDefinition,
   resolveModuleGraph,
   validateModuleContract,
@@ -39,6 +40,17 @@ export type ApplicationOptions = {
   readonly resolveHome?: ResolveHome;
   /** Collects boot timings and treats nav/route access mismatches as errors. */
   readonly debug?: boolean;
+  /**
+   * How module `boot` hooks run. `"parallel"` (default) starts the modules of one dependency
+   * level together and moves on when all finished; a module always boots after what it
+   * `dependsOn`. `"sequential"` boots one module at a time, in dependency order.
+   */
+  readonly bootMode?: "parallel" | "sequential";
+  /**
+   * Fails the build with `platform_boot_timeout` / `module_boot_timeout` when a `boot` hook
+   * does not settle in time. The hook itself is not cancelled; its result is ignored.
+   */
+  readonly bootTimeoutMs?: number;
   readonly onMount?: (app: Application) => void | Promise<void>;
   readonly onDispose?: (app: Application) => void | Promise<void>;
 };
@@ -141,13 +153,20 @@ export class ApplicationBuilder {
     services.seal();
 
     const context = {services};
+    const timeoutMs = this.options.bootTimeoutMs;
     await timedAsync(timings, debug, "boot", platform.id, () =>
-      boot("platform_boot_failed", platform.id, platform.boot, context),
+      boot("platform", platform.id, platform.boot, context, timeoutMs),
     );
-    for (const module of active) {
-      await timedAsync(timings, debug, "boot", module.id, () =>
-        boot("module_boot_failed", module.id, module.boot, context),
-      );
+    const bootModule = (module: ModuleDefinition) => boot("module", module.id, module.boot, context, timeoutMs);
+
+    if (this.options.bootMode === "sequential") {
+      for (const module of active) {
+        await timedAsync(timings, debug, "boot", module.id, () => bootModule(module));
+      }
+    } else {
+      for (const level of groupByDependencyLevel(active)) {
+        await bootLevel(level, timings, debug, bootModule);
+      }
     }
 
     const ErrorBoundary =
@@ -236,15 +255,64 @@ function runPhase(code: string, owner: string, phase: () => void): void {
 }
 
 async function boot(
-  code: string,
+  kind: "platform" | "module",
   owner: string,
   hook: BootHook | undefined,
   context: Parameters<BootHook>[0],
+  timeoutMs: number | undefined,
 ): Promise<void> {
+  if (!hook) {
+    return;
+  }
+
+  let timer: ReturnType<typeof setTimeout> | undefined;
   try {
-    await hook?.(context);
+    const running = Promise.resolve().then(() => hook(context));
+    if (timeoutMs === undefined) {
+      await running;
+      return;
+    }
+    const timeout = new Promise<never>((_, reject) => {
+      timer = setTimeout(
+        () => reject(new AppError(`${kind}_boot_timeout`, `"${owner}" did not finish booting in ${timeoutMs}ms.`)),
+        timeoutMs,
+      );
+    });
+    // If the timeout wins, the hook may still reject later: keep that from becoming unhandled.
+    running.catch(() => undefined);
+    await Promise.race([running, timeout]);
   } catch (cause) {
-    throw new AppError(code, `"${owner}" failed to boot: ${messageOf(cause)}`, {cause});
+    if (cause instanceof AppError && cause.code === `${kind}_boot_timeout`) {
+      throw cause;
+    }
+    throw new AppError(`${kind}_boot_failed`, `"${owner}" failed to boot: ${messageOf(cause)}`, {cause});
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/**
+ * Boots the modules of one dependency level together. It always waits for every one of
+ * them to settle (no hook is left running behind a failed build), records timings in
+ * module order, then rethrows the first failure in that order.
+ */
+async function bootLevel(
+  level: readonly ModuleDefinition[],
+  timings: BootTiming[],
+  debug: boolean,
+  bootModule: (module: ModuleDefinition) => Promise<void>,
+): Promise<void> {
+  const local = level.map((): BootTiming[] => []);
+  const results = await Promise.allSettled(
+    level.map((module, index) => timedAsync(local[index] ?? [], debug, "boot", module.id, () => bootModule(module))),
+  );
+
+  local.forEach((entries) => timings.push(...entries));
+
+  for (const result of results) {
+    if (result.status === "rejected") {
+      throw result.reason;
+    }
   }
 }
 
