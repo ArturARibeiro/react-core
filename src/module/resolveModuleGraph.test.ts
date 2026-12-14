@@ -1,9 +1,11 @@
 import {describe, expect, it} from "vitest";
 
+import type {AnyModuleDefinition} from "./LazyModuleDefinition.js";
+import {defineLazyModule} from "./LazyModuleDefinition.js";
 import {defineModule, type ModuleDefinition} from "./ModuleDefinition.js";
 import {groupByDependencyLevel, resolveModuleGraph} from "./resolveModuleGraph.js";
 
-const ids = (modules: readonly ModuleDefinition[]) => modules.map((module) => module.id);
+const ids = (modules: readonly AnyModuleDefinition[]) => modules.map((module) => module.id);
 
 describe("resolveModuleGraph", () => {
   it("places dependencies first and otherwise keeps the registration order", () => {
@@ -49,9 +51,22 @@ describe("groupByDependencyLevel", () => {
     const mid = defineModule({id: "mid", dependsOn: [base]});
     const top = defineModule({id: "top", dependsOn: [mid, side]});
 
-    const levels = groupByDependencyLevel(resolveModuleGraph([top, mid, side, base]));
+    const levels = groupByDependencyLevel(resolveModuleGraph([top, mid, side, base]) as ModuleDefinition[]);
 
     expect(levels.map((level) => level.map((module) => module.id).sort())).toEqual([["base", "side"], ["mid"], ["top"]]);
+  });
+
+  it("rejects an eager module that depends on a lazy one", () => {
+    const lazy = defineLazyModule({
+      id: "lazy",
+      routePrefixes: ["/lazy"],
+      load: async () => defineModule({id: "lazy"}),
+    });
+    const eager = defineModule({id: "eager", dependsOn: [lazy]});
+
+    expect(() => resolveModuleGraph([eager, lazy])).toThrow(
+      expect.objectContaining({code: "module_lazy_dependency"}),
+    );
   });
 
   it("ignores dependencies that are not in the list (disabled modules)", () => {

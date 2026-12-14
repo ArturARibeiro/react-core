@@ -1,6 +1,7 @@
 import type {AccessRequirement} from "@zovuh/react-core/access";
 import type {TranslationKey} from "@zovuh/react-core/i18n";
 
+import type {NavigationBadge} from "./NavigationBadge.js";
 import type {NavigationSlot} from "./NavigationSlot.js";
 
 /**
@@ -22,5 +23,7 @@ export type NavigationItem = {
   readonly access?: AccessRequirement;
   /** Lower comes first; items without order keep registration order, after ordered ones. */
   readonly order?: number;
+  /** Static badge; a `NavigationBadgeSource` can override it at render time. */
+  readonly badge?: NavigationBadge;
   readonly children?: readonly NavigationItem[];
 };

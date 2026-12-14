@@ -11,6 +11,6 @@ const itemDeclares = (item: NavigationItem): boolean =>
   Boolean(item.access) || (item.children ?? []).some(itemDeclares);
 
 /** True when a module gates a route, a layout or a navigation item, so an `AccessPolicy` must exist. */
-export function declaresAccess(module: ModuleDefinition): boolean {
+export function declaresAccess(module: Pick<ModuleDefinition, "routes" | "navigation">): boolean {
   return (module.routes ?? []).some(routeDeclares) || (module.navigation ?? []).some(itemDeclares);
 }

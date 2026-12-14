@@ -76,3 +76,18 @@ export function createPatternMatcher(patterns: Iterable<string>): (pathname: str
 export function matchPattern(patterns: Iterable<string>, pathname: string): string | undefined {
   return createPatternMatcher(patterns)(pathname);
 }
+
+/** True when `pathname` is `prefix` or a path under it (`/news` matches `/news` and `/news/1`). */
+export function pathUnderPrefix(pathname: string, prefix: string): boolean {
+  const path = normalizePath(pathname);
+  const base = normalizePath(prefix);
+  return path === base || path.startsWith(`${base}/`);
+}
+
+/**
+ * Whether two prefixes overlap (either equals the other or one is an ancestor). Distinct
+ * lazy modules must not share overlapping `routePrefixes`.
+ */
+export function prefixesOverlap(a: string, b: string): boolean {
+  return pathUnderPrefix(a, b) || pathUnderPrefix(b, a);
+}

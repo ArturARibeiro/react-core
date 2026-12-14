@@ -2,7 +2,13 @@ import {useMemo, useSyncExternalStore} from "react";
 
 import {type AccessPolicy, AccessPolicyToken} from "@zovuh/react-core/access";
 import type {ServiceResolver} from "@zovuh/react-core/di";
-import {type NavigationItem, type NavigationSlot, NavigationToken} from "@zovuh/react-core/navigation";
+import {
+  type NavigationBadge,
+  NavigationBadgeSourceToken,
+  type NavigationItem,
+  type NavigationSlot,
+  NavigationToken,
+} from "@zovuh/react-core/navigation";
 
 import {useServices} from "./useService.js";
 
@@ -27,22 +33,52 @@ function resolvePolicy(services: ServiceResolver): AccessPolicy | undefined {
 
 /**
  * Navigation items contributed by modules to `slot`, sorted by `order` and
- * filtered by the `AccessPolicy`. Re-renders when the policy changes.
+ * filtered by the `AccessPolicy`. Re-renders when the policy or the contributions change.
  */
 export function useNavigation(slot: NavigationSlot): readonly NavigationItem[] {
   const services = useServices();
   const policy = resolvePolicy(services);
-  // Bound once per policy, so React does not resubscribe on every render.
+  const navigation = services.resolve(NavigationToken);
+
   const store = useMemo(() => {
     const source = policy ?? noPolicy;
-    return {subscribe: source.subscribe.bind(source), snapshot: source.snapshot.bind(source)};
-  }, [policy]);
+    return {
+      subscribe: (listener: () => void) => {
+        const offPolicy = source.subscribe(listener);
+        const offNav = navigation.subscribe(listener);
+        return () => {
+          offPolicy();
+          offNav();
+        };
+      },
+      // One primitive: a fresh array each call would loop forever with useSyncExternalStore.
+      snapshot: () => `${String(source.snapshot())}\0${String(navigation.snapshot())}`,
+    };
+  }, [policy, navigation]);
 
-  // `snapshot()` changes whenever `can()` may answer differently, so it is the cache key.
   const version = useSyncExternalStore(store.subscribe, store.snapshot);
-  const items = services.resolve(NavigationToken).items(slot);
+  const items = navigation.items(slot);
 
-  // Same reference while nothing relevant changed, so memoized consumers do not re-render.
   // eslint-disable-next-line react-hooks/exhaustive-deps -- `version` is the invalidation signal.
   return useMemo(() => filterByAccess(items, policy), [items, policy, version]);
+}
+
+/**
+ * Badge for a navigation item: live `NavigationBadgeSource` wins over the static
+ * `NavigationItem.badge` when both exist.
+ */
+export function useNavigationBadge(itemId: string, fallback?: NavigationBadge): NavigationBadge | undefined {
+  const services = useServices();
+  const source = services.has(NavigationBadgeSourceToken) ? services.resolve(NavigationBadgeSourceToken) : undefined;
+  const store = useMemo(
+    () =>
+      source ?? {
+        subscribe: () => () => undefined,
+        snapshot: () => null,
+        get: () => undefined,
+      },
+    [source],
+  );
+  useSyncExternalStore(store.subscribe, store.snapshot);
+  return store.get(itemId) ?? fallback;
 }

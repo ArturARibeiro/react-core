@@ -5,6 +5,7 @@ import type {Platform} from "@zovuh/react-core/platform";
 import type {RouteDefinition} from "@zovuh/react-core/routing";
 
 import type {BootContext} from "./BootContext.js";
+import type {AnyModuleDefinition} from "./LazyModuleDefinition.js";
 
 export type ServicesHook = (services: ServiceRegistry) => void;
 export type BootHook = (context: BootContext) => void | Promise<void>;
@@ -15,8 +16,11 @@ export type ModuleDefinition = {
   readonly kind: "module";
   /** Unique id; also the i18n namespace of its translations. */
   readonly id: string;
-  /** Modules that must be registered (and booted) before this one. */
-  readonly dependsOn?: readonly ModuleDefinition[];
+  /**
+   * Modules that must be registered (and booted) before this one. An eager module
+   * cannot depend on a lazy one — the dependency would be needed at build time.
+   */
+  readonly dependsOn?: readonly AnyModuleDefinition[];
   /**
    * When `false`, or when the function returns `false`, the module stays in the
    * graph and the diagnostics snapshot but contributes no services, routes,

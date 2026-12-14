@@ -24,6 +24,7 @@
       "@zovuh/react-core/error": ["../../src/error/index.ts"],
       "@zovuh/react-core/platform": ["../../src/platform/index.ts"],
       "@zovuh/react-core/diagnostics": ["../../src/diagnostics/index.ts"],
+      "@zovuh/react-core/telemetry": ["../../src/telemetry/index.ts"],
       "@zovuh/react-core/testing": ["../../src/testing/index.ts"]
     }
   },

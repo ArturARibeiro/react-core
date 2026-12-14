@@ -25,7 +25,7 @@ describe("module gating", () => {
     const app = await createTestApplication({modules: [news], debug: true});
 
     expect(order).toEqual([]);
-    expect(app.inspect().modules).toEqual([{id: "news", dependsOn: [], enabled: false}]);
+    expect(app.inspect().modules).toEqual([{id: "news", dependsOn: [], enabled: false, lazy: false, loaded: false}]);
     expect(app.inspect().routes.some((route) => route.path === "/news")).toBe(false);
     expect(app.inspect().boot.some((timing) => timing.owner === "news")).toBe(false);
     expect(app.services.resolve(NavigationToken).items("sidebar")).toEqual([]);
@@ -56,7 +56,7 @@ describe("module gating", () => {
     });
 
     expect(order).toEqual(["news"]);
-    expect(app.inspect().modules).toEqual([{id: "news", dependsOn: [], enabled: true}]);
+    expect(app.inspect().modules).toEqual([{id: "news", dependsOn: [], enabled: true, lazy: false, loaded: true}]);
     await app.dispose();
   });
 
@@ -76,8 +76,8 @@ describe("module gating", () => {
     const app = await createTestApplication({modules: [child, base]});
 
     expect(app.inspect().modules).toEqual([
-      {id: "base", dependsOn: [], enabled: false},
-      {id: "child", dependsOn: ["base"], enabled: false},
+      {id: "base", dependsOn: [], enabled: false, lazy: false, loaded: false},
+      {id: "child", dependsOn: ["base"], enabled: false, lazy: false, loaded: false},
     ]);
     await app.dispose();
   });

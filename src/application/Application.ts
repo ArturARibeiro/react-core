@@ -9,6 +9,8 @@ import type {Localization} from "@zovuh/react-core/i18n";
 import type {BootContext, ModuleDefinition, PlatformDefinition} from "@zovuh/react-core/module";
 import {type AppProviders, AppRoot} from "@zovuh/react-core/ui";
 
+import type {ModuleRuntime} from "./ModuleRuntime.js";
+
 export type ApplicationLifecycle = {
   readonly platform: PlatformDefinition;
   readonly modules: readonly ModuleDefinition[];
@@ -35,6 +37,7 @@ export class Application {
   private readonly container: ServiceContainer;
   private readonly lifecycle: ApplicationLifecycle;
   private readonly snapshot: ApplicationSnapshot;
+  private readonly runtime: ModuleRuntime | undefined;
   private disposed = false;
   private mounted = false;
 
@@ -46,6 +49,7 @@ export class Application {
     lifecycle: ApplicationLifecycle,
     snapshot: ApplicationSnapshot,
     debug: boolean,
+    runtime?: ModuleRuntime,
   ) {
     this.container = container;
     this.services = container;
@@ -55,11 +59,26 @@ export class Application {
     this.lifecycle = lifecycle;
     this.snapshot = snapshot;
     this.debug = debug;
+    this.runtime = runtime;
   }
 
-  /** Immutable view of what was composed at build time. */
+  /** Live view of what is composed (updates when a lazy module loads). */
   inspect(): ApplicationSnapshot {
     return this.snapshot;
+  }
+
+  /**
+   * Loads a lazy module by id (no-op if already loaded). Prefer navigating to one of its
+   * `routePrefixes`; call this to prefetch or from tests.
+   */
+  async loadModule(id: string): Promise<void> {
+    if (this.disposed) {
+      throw new AppError("application_disposed", "Cannot load a module on a disposed Application.");
+    }
+    if (!this.runtime) {
+      throw new AppError("module_not_lazy", `Module "${id}" is not a pending lazy module.`);
+    }
+    await this.runtime.loadModule(id);
   }
 
   /**
@@ -94,9 +113,9 @@ export class Application {
   }
 
   /**
-   * Runs `onDispose`, then module hooks in reverse boot order, then the platform,
-   * then the router and the container. A hook that throws does not skip the rest.
-   * Rejects with that step's error when only one failed, or `application_dispose_failed`
+   * Runs `onDispose`, then module hooks in reverse boot order (eager and lazy that loaded),
+   * then the platform, then the router and the container. A hook that throws does not skip
+   * the rest. Rejects with that step's error when only one failed, or `application_dispose_failed`
    * when several did.
    */
   async dispose(): Promise<void> {

@@ -23,4 +23,11 @@ export interface ServiceRegistry {
   transient<T>(token: Token<T>, factory: ServiceFactory<T>): this;
   /** An already-built value. */
   value<T>(token: Token<T>, value: T): this;
+  /**
+   * Replaces a registration that already exists (or registers it). Only allowed before
+   * `seal()` — use in tests or a platform that swaps fakes without redefining every module.
+   */
+  overrideSingleton<T>(token: Token<T>, factory: ServiceFactory<T>, options?: SingletonOptions<T>): this;
+  /** Like `value`, but replaces an existing registration. Only before `seal()`. */
+  overrideValue<T>(token: Token<T>, value: T): this;
 }

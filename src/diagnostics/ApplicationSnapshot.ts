@@ -11,6 +11,10 @@ export type ApplicationSnapshot = {
     readonly dependsOn: readonly string[];
     /** False when a gate kept the module out of registration and boot. */
     readonly enabled: boolean;
+    /** True when the entry only holds a lazy descriptor. */
+    readonly lazy?: boolean;
+    /** False for an enabled lazy module that has not been loaded yet. */
+    readonly loaded?: boolean;
   }[];
   readonly routes: readonly {readonly path: string; readonly owner: string}[];
   readonly navigation: readonly {

@@ -157,7 +157,7 @@ describe("application lifecycle", () => {
     const snapshot = app.inspect();
 
     expect(snapshot.platformId).toBe("test");
-    expect(snapshot.modules).toEqual([{id: "shell", dependsOn: [], enabled: true}]);
+    expect(snapshot.modules).toEqual([{id: "shell", dependsOn: [], enabled: true, lazy: false, loaded: true}]);
     expect(snapshot.routes.some((route) => route.path === "/")).toBe(true);
     expect(snapshot.navigation.map((item) => item.id)).toEqual(["home"]);
     expect(snapshot.i18n.namespaces).toEqual(expect.arrayContaining(["core", "shell"]));

@@ -28,6 +28,8 @@ declare module "i18next" {
     shell: {
       readonly home: string;
       readonly login: string;
+      readonly "nav.news": string;
+      readonly "nav.audit": string;
     };
     news: {
       readonly title: string;

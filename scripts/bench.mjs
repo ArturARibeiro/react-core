@@ -5,10 +5,9 @@
 //   npm run bench
 import {performance} from "node:perf_hooks";
 
-import {createToken} from "@zovuh/react-core/di";
-import {defineModule} from "@zovuh/react-core/module";
+import {createToken, ServiceContainer} from "@zovuh/react-core/di";
+import {defineLazyModule, defineModule} from "@zovuh/react-core/module";
 import {createTestApplication} from "@zovuh/react-core/testing";
-import {ServiceContainer} from "@zovuh/react-core/di";
 
 const noop = () => null;
 
@@ -22,6 +21,21 @@ function moduleSet(count, routesPerModule, bootDelayMs = 0) {
       })),
       navigation: [{id: `nav${i}`, label: `m${i}`, to: `/m${i}/r0/1`, slots: ["sidebar"]}],
       boot: bootDelayMs > 0 ? () => new Promise((resolve) => setTimeout(resolve, bootDelayMs)) : undefined,
+    }),
+  );
+}
+
+function lazySet(count, bootDelayMs = 0) {
+  return Array.from({length: count}, (_, i) =>
+    defineLazyModule({
+      id: `l${i}`,
+      routePrefixes: [`/l${i}`],
+      load: async () =>
+        defineModule({
+          id: `l${i}`,
+          routes: [{path: `/l${i}`, lazy: async () => ({Component: noop})}],
+          boot: bootDelayMs > 0 ? () => new Promise((resolve) => setTimeout(resolve, bootDelayMs)) : undefined,
+        }),
     }),
   );
 }
@@ -54,7 +68,7 @@ for (const mode of ["parallel", "sequential"]) {
     const app = await createApplication({
       i18n: {defaultLocale: "en", supportedLocales: ["en"]},
       bootMode: mode,
-      createRouter: (routes) => createMemoryRouter(routes),
+      createRouter: (routes, options) => createMemoryRouter(routes, options),
     })
       .usePlatform(createFakePlatform())
       .useModules(moduleSet(20, 1, 10))
@@ -62,6 +76,22 @@ for (const mode of ["parallel", "sequential"]) {
     await app.dispose();
   });
 }
+
+await median("build: 100 eager modules (with 10ms boot)", 5, async () => {
+  const app = await createTestApplication({modules: moduleSet(100, 1, 10)});
+  await app.dispose();
+});
+
+await median("build: 100 lazy descriptors (body not loaded)", 5, async () => {
+  const app = await createTestApplication({modules: lazySet(100, 10)});
+  await app.dispose();
+});
+
+await median("loadModule: one of 100 lazy (10ms boot)", 5, async () => {
+  const app = await createTestApplication({modules: lazySet(100, 10)});
+  await app.loadModule("l50");
+  await app.dispose();
+});
 
 const Token = createToken("Bench");
 const services = new ServiceContainer().singleton(Token, () => ({}));

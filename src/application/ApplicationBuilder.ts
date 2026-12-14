@@ -4,6 +4,7 @@ import {
   data,
   type DataRouter,
   type MiddlewareFunction,
+  type PatchRoutesOnNavigationFunction,
   redirect,
   type RouteObject,
 } from "react-router";
@@ -14,24 +15,42 @@ import type {ApplicationSnapshot, BootTiming} from "@zovuh/react-core/diagnostic
 import {AppError} from "@zovuh/react-core/error";
 import {type I18nConfig, Localization, LocalizationToken, TranslationRegistry} from "@zovuh/react-core/i18n";
 import {
+  type AnyModuleDefinition,
   type BootHook,
+  type LazyModuleDefinition,
   type ModuleDefinition,
   groupByDependencyLevel,
+  isEagerModule,
+  isLazyModule,
   type PlatformDefinition,
   resolveModuleGraph,
   validateModuleContract,
 } from "@zovuh/react-core/module";
 import {NavigationRegistry, NavigationToken} from "@zovuh/react-core/navigation";
-import {buildRouteObjects, RoutePrefetcherToken, RouteRegistry} from "@zovuh/react-core/routing";
+import {
+  buildRouteObjects,
+  normalizePath,
+  notFoundRouteObject,
+  prefixesOverlap,
+  type RouteDefinition,
+  RoutePrefetcherToken,
+  RouteRegistry,
+} from "@zovuh/react-core/routing";
+import {silentTelemetry, TelemetryToken} from "@zovuh/react-core/telemetry";
 import {createRouteErrorBoundary, HydrateFallback, type ResolveHome} from "@zovuh/react-core/ui";
 
 import {Application} from "./Application.js";
 import {declaresAccess} from "./declaresAccess.js";
+import {ModuleRuntime} from "./ModuleRuntime.js";
+
+export type CreateRouterOptions = {
+  readonly patchRoutesOnNavigation?: PatchRoutesOnNavigationFunction;
+};
 
 export type ApplicationOptions = {
   readonly i18n: I18nConfig;
   /** Router factory. Defaults to `createBrowserRouter`; tests pass `createMemoryRouter`. */
-  readonly createRouter?: (routes: RouteObject[]) => DataRouter;
+  readonly createRouter?: (routes: RouteObject[], options?: CreateRouterOptions) => DataRouter;
   /** Wraps the router tree (e.g. React Query's `QueryClientProvider`). */
   readonly providers?: (children: ReactNode) => ReactNode;
   readonly HydrateFallback?: ComponentType;
@@ -63,15 +82,15 @@ const CORE_NAMESPACE = "core";
  *
  * 1. resolve the module graph (dependency order, duplicates, cycles);
  * 2. register platform services, then drop modules whose gate is off;
- * 3. register the remaining modules (factories are lazy, nothing is resolved yet);
+ * 3. register eager modules; keep enabled lazy descriptors for later;
  * 4. collect routes, navigation and translations (validated as they arrive);
  * 5. validate module contract, check AccessPolicy, load locale, seal the container;
- * 6. boot the platform, then each enabled module in dependency order;
- * 7. create the router.
+ * 6. boot the platform, then each enabled eager module;
+ * 7. create the router (with fog-of-war when lazy modules remain).
  */
 export class ApplicationBuilder {
   private readonly options: ApplicationOptions;
-  private readonly modules: ModuleDefinition[] = [];
+  private readonly modules: AnyModuleDefinition[] = [];
   private platform: PlatformDefinition | undefined;
   private built = false;
 
@@ -88,7 +107,7 @@ export class ApplicationBuilder {
     return this;
   }
 
-  useModules(modules: readonly ModuleDefinition[]): this {
+  useModules(modules: readonly AnyModuleDefinition[]): this {
     this.assertNotBuilt();
     this.modules.push(...modules);
     return this;
@@ -121,9 +140,10 @@ export class ApplicationBuilder {
       runPhase("platform_register_failed", platform.id, () => platform.services(services)),
     );
 
-    const {active, enabledById} = selectActiveModules(ordered, services);
+    const {activeEager, activeLazy, enabledById} = selectActiveModules(ordered, services);
+    assertLazyPrefixes(activeLazy);
 
-    for (const module of active) {
+    for (const module of activeEager) {
       timed(timings, debug, "register", module.id, () =>
         runPhase("module_register_failed", module.id, () => {
           module.services?.(services);
@@ -136,19 +156,27 @@ export class ApplicationBuilder {
       );
     }
 
-    validateModuleContract(active, {
+    for (const module of activeLazy) {
+      module.navigation?.forEach((item) => navigation.add(item, module.id));
+    }
+
+    validateModuleContract(activeEager, {
       defaultLocale: this.options.i18n.defaultLocale,
       strictAccessAlignment: debug,
     });
+    for (const module of activeLazy) {
+      validateLazyDescriptor(module);
+    }
 
-    if (active.some(declaresAccess) && !services.has(AccessPolicyToken)) {
+    const needsPolicy =
+      activeEager.some(declaresAccess) || activeLazy.some((module) => declaresAccess({navigation: module.navigation}));
+    if (needsPolicy && !services.has(AccessPolicyToken)) {
       throw new AppError(
         "access_policy_missing",
         "Some routes or navigation items declare `access`, but no module registers an AccessPolicy.",
       );
     }
 
-    // Loading runs while the boot hooks do; `ready` is awaited once they are done.
     const localization = Localization.start(this.options.i18n, translations);
     services.value(LocalizationToken, localization);
     services.seal();
@@ -161,61 +189,155 @@ export class ApplicationBuilder {
     const bootModule = (module: ModuleDefinition) => boot("module", module.id, module.boot, context, timeoutMs);
 
     if (this.options.bootMode === "sequential") {
-      for (const module of active) {
+      for (const module of activeEager) {
         await timedAsync(timings, debug, "boot", module.id, () => bootModule(module));
       }
     } else {
-      for (const level of groupByDependencyLevel(active)) {
+      for (const level of groupByDependencyLevel(activeEager)) {
         await bootLevel(level, timings, debug, bootModule);
       }
     }
 
     await localization.ready;
 
-    const lazyOwners = new Set(
-      active.filter((module) => module.translations && module.lazyTranslations).map((module) => module.id),
-    );
+    for (const entry of timings.filter((timing) => timing.phase === "boot")) {
+      telemetryOf(services).track({type: "boot", owner: entry.owner, ms: entry.ms});
+    }
 
     const ErrorBoundary =
       this.options.ErrorBoundary ?? createRouteErrorBoundary(this.options.resolveHome ?? (() => "/"), {debug});
     const Fallback = this.options.HydrateFallback ?? HydrateFallback;
 
-    const createRouter = this.options.createRouter ?? ((objects) => createBrowserRouter(objects));
-    const router = createRouter(
-      buildRouteObjects(routes.routes(), {
+    const routeOptions = {
+      HydrateFallback: Fallback,
+      ErrorBoundary,
+      guard: (requirement: AccessRequirement) => accessGuard(services, requirement),
+      // Covers eager `lazyTranslations` and namespaces registered when a lazy module loads.
+      prepare: (route: RouteDefinition) => {
+        const owner = routes.ownerOf(route);
+        return owner !== undefined && translations.has(owner) ? localization.ensureNamespaces([owner]) : undefined;
+      },
+    };
+
+    const runtime = new ModuleRuntime(
+      {
+        container: services,
+        routes,
+        navigation,
+        translations,
+        localization,
+        routeOptions,
+        defaultLocale: this.options.i18n.defaultLocale,
+        debug,
+        bootTimeoutMs: timeoutMs,
+        strictAccessAlignment: debug,
+      },
+      timings,
+    );
+    runtime.registerPending(activeLazy);
+    for (const module of activeEager) {
+      for (const route of module.routes ?? []) {
+        if (route.layout) {
+          runtime.rememberLayoutKeys([route.layout.key]);
+        }
+      }
+    }
+    for (const module of activeEager) {
+      runtime.booted.push(module);
+    }
+
+    const hasLazy = activeLazy.length > 0;
+    const routeObjects = buildRouteObjects(routes.routes(), routeOptions, {includeNotFound: !hasLazy});
+    // React Router rejects an empty tree; a lone `/` still misses `/news`, so fog-of-war can run.
+    if (routeObjects.length === 0) {
+      routeObjects.push({
+        id: "zovuh-empty",
+        path: "/",
+        Component: () => null,
         HydrateFallback: Fallback,
         ErrorBoundary,
-        guard: (requirement) => accessGuard(services, requirement),
-        prepare:
-          lazyOwners.size > 0
-            ? (route) => {
-                const owner = routes.ownerOf(route);
-                return owner !== undefined && lazyOwners.has(owner) ? localization.ensureNamespaces([owner]) : undefined;
-              }
-            : undefined,
-      }),
-    );
+      });
+    }
 
+    const createRouter =
+      this.options.createRouter ?? ((objects, routerOptions) => createBrowserRouter(objects, routerOptions));
+
+    let notFoundPatched = false;
+    const patchRoutesOnNavigation: PatchRoutesOnNavigationFunction | undefined = hasLazy
+      ? async ({path, patch}) => {
+          const discovered = await runtime.discover(path, patch);
+          if (discovered) {
+            return;
+          }
+          if (!notFoundPatched) {
+            notFoundPatched = true;
+            patch(null, [notFoundRouteObject(Fallback, ErrorBoundary)]);
+          }
+        }
+      : undefined;
+
+    const router = createRouter(routeObjects, patchRoutesOnNavigation ? {patchRoutesOnNavigation} : undefined);
+    runtime.attachRouter(router);
+
+    // Fog-of-war only runs on a miss; deep-link the initial URL into a lazy prefix explicitly.
+    if (hasLazy) {
+      const match = runtime.findByPath(router.state.location.pathname);
+      if (match) {
+        await runtime.loadModule(match.id);
+      }
+    }
+
+    const moduleStates = ordered.map((module) => ({
+      id: module.id,
+      dependsOn: (module.dependsOn ?? []).map((dep) => dep.id),
+      enabled: enabledById.get(module.id) === true,
+      lazy: isLazyModule(module),
+      loaded: isEagerModule(module) ? enabledById.get(module.id) === true : false,
+    }));
+
+    const i18nConfig = this.options.i18n;
     const snapshot: ApplicationSnapshot = {
       platformId: platform.id,
-      modules: ordered.map((module) => ({
-        id: module.id,
-        dependsOn: (module.dependsOn ?? []).map((dep) => dep.id),
-        enabled: enabledById.get(module.id) === true,
-      })),
-      routes: routes.pageEntries(),
-      navigation: navigation.inspectEntries(),
-      services: services.tokenNames(),
-      i18n: {
-        defaultLocale: this.options.i18n.defaultLocale,
-        supportedLocales: this.options.i18n.supportedLocales,
-        namespaces: translations.namespaces(),
+      get modules() {
+        return moduleStates.map((state) => ({
+          id: state.id,
+          dependsOn: state.dependsOn,
+          enabled: state.enabled,
+          lazy: state.lazy,
+          loaded: state.lazy ? runtime.isLoaded(state.id) : state.loaded,
+        }));
       },
-      boot: timings,
+      get routes() {
+        return routes.pageEntries();
+      },
+      get navigation() {
+        return navigation.inspectEntries();
+      },
+      get services() {
+        return services.tokenNames();
+      },
+      get i18n() {
+        return {
+          defaultLocale: i18nConfig.defaultLocale,
+          supportedLocales: i18nConfig.supportedLocales,
+          namespaces: translations.namespaces(),
+        };
+      },
+      get boot() {
+        return timings;
+      },
     };
 
     if (debug) {
-      console.info("[zovuh] application built", snapshot);
+      console.info("[zovuh] application built", {
+        platformId: snapshot.platformId,
+        modules: [...snapshot.modules],
+        routes: [...snapshot.routes],
+        navigation: [...snapshot.navigation],
+        services: [...snapshot.services],
+        i18n: snapshot.i18n,
+        boot: [...snapshot.boot],
+      });
     }
 
     return new Application(
@@ -225,12 +347,15 @@ export class ApplicationBuilder {
       this.options.providers,
       {
         platform,
-        modules: active,
+        get modules() {
+          return runtime.booted;
+        },
         onMount: this.options.onMount,
         onDispose: this.options.onDispose,
       },
       snapshot,
       debug,
+      runtime,
     );
   }
 
@@ -255,6 +380,11 @@ function accessGuard(services: ServiceResolver, requirement: AccessRequirement):
       throw redirect(decision.to);
     }
     if (decision.type === "forbidden") {
+      telemetryOf(services).track({
+        type: "access_denied",
+        requirement,
+        url: request.url,
+      });
       throw data(null, {status: 403});
     }
   };
@@ -292,7 +422,6 @@ async function boot(
         timeoutMs,
       );
     });
-    // If the timeout wins, the hook may still reject later: keep that from becoming unhandled.
     running.catch(() => undefined);
     await Promise.race([running, timeout]);
   } catch (cause) {
@@ -305,11 +434,6 @@ async function boot(
   }
 }
 
-/**
- * Boots the modules of one dependency level together. It always waits for every one of
- * them to settle (no hook is left running behind a failed build), records timings in
- * module order, then rethrows the first failure in that order.
- */
 async function bootLevel(
   level: readonly ModuleDefinition[],
   timings: BootTiming[],
@@ -362,17 +486,17 @@ async function timedAsync(
   }
 }
 
-/**
- * A module is on unless `enabled` is false or returns false. The predicate runs
- * after the platform has registered its services. An enabled module cannot
- * depend on one that was turned off.
- */
 function selectActiveModules(
-  modules: readonly ModuleDefinition[],
+  modules: readonly AnyModuleDefinition[],
   services: ServiceResolver,
-): {active: ModuleDefinition[]; enabledById: ReadonlyMap<string, boolean>} {
+): {
+  activeEager: ModuleDefinition[];
+  activeLazy: LazyModuleDefinition[];
+  enabledById: ReadonlyMap<string, boolean>;
+} {
   const enabledById = new Map<string, boolean>();
-  const active: ModuleDefinition[] = [];
+  const activeEager: ModuleDefinition[] = [];
+  const activeLazy: LazyModuleDefinition[] = [];
 
   for (const module of modules) {
     const on = readEnabled(module, services);
@@ -385,15 +509,19 @@ function selectActiveModules(
           );
         }
       }
-      active.push(module);
+      if (isLazyModule(module)) {
+        activeLazy.push(module);
+      } else {
+        activeEager.push(module);
+      }
     }
     enabledById.set(module.id, on);
   }
 
-  return {active, enabledById};
+  return {activeEager, activeLazy, enabledById};
 }
 
-function readEnabled(module: ModuleDefinition, services: ServiceResolver): boolean {
+function readEnabled(module: AnyModuleDefinition, services: ServiceResolver): boolean {
   const gate = module.enabled;
   if (gate === undefined || gate === true) {
     return true;
@@ -406,6 +534,48 @@ function readEnabled(module: ModuleDefinition, services: ServiceResolver): boole
   } catch (cause) {
     throw new AppError("module_gate_failed", `Module "${module.id}" gate failed: ${messageOf(cause)}`, {cause});
   }
+}
+
+function assertLazyPrefixes(modules: readonly LazyModuleDefinition[]): void {
+  for (let i = 0; i < modules.length; i++) {
+    const left = modules[i]!;
+    if (left.routePrefixes.length === 0) {
+      throw new AppError("module_prefix_missing", `Lazy module "${left.id}" must declare at least one routePrefix.`);
+    }
+    for (const prefix of left.routePrefixes) {
+      if (normalizePath(prefix) === "/") {
+        throw new AppError("module_prefix_invalid", `Lazy module "${left.id}" cannot use routePrefix "/".`);
+      }
+    }
+    for (let j = i + 1; j < modules.length; j++) {
+      const right = modules[j]!;
+      for (const a of left.routePrefixes) {
+        for (const b of right.routePrefixes) {
+          if (prefixesOverlap(a, b)) {
+            throw new AppError(
+              "module_prefix_overlap",
+              `Lazy modules "${left.id}" and "${right.id}" have overlapping routePrefixes ("${normalizePath(a)}" / "${normalizePath(b)}").`,
+            );
+          }
+        }
+      }
+    }
+  }
+}
+
+function validateLazyDescriptor(module: LazyModuleDefinition): void {
+  for (const item of module.navigation ?? []) {
+    if (item.slots.length === 0) {
+      throw new AppError(
+        "nav_slot_missing",
+        `Navigation item "${item.id}" in module "${module.id}" must declare at least one slot.`,
+      );
+    }
+  }
+}
+
+function telemetryOf(services: ServiceResolver) {
+  return services.has(TelemetryToken) ? services.resolve(TelemetryToken) : silentTelemetry;
 }
 
 function messageOf(error: unknown): string {

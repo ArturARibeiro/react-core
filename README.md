@@ -76,6 +76,10 @@ app.mount(document.getElementById("root")!);
 | `AuthSession` | `@zovuh/react-core/auth` |
 | `AccessPolicy` | `@zovuh/react-core/access` |
 | `AppConfig` | `@zovuh/react-core/config` |
+| `Telemetry` (optional) | `@zovuh/react-core/telemetry` |
+| `NavigationBadgeSource` (optional) | `@zovuh/react-core/navigation` |
+
+After both auth and access are registered, `bindSessionToPolicy(session, policy)` (from `@zovuh/react-core/auth`) forwards session changes so `useCan` / `useNavigation` refresh. The policy must expose `notify()`.
 
 ## Lifecycle
 
@@ -116,6 +120,30 @@ createApplication({
 });
 ```
 
+## Lazy modules
+
+For large apps, keep domain modules out of the entry bundle until they are opened:
+
+```ts
+import {defineLazyModule} from "@zovuh/react-core/module";
+
+const news = defineLazyModule({
+  id: "news",
+  dependsOn: [shell],
+  enabled: (s) => s.resolve(AppConfigToken).features.news,
+  routePrefixes: ["/news"],
+  navigation: [{id: "news", label: "shell:nav.news", to: "/news", slots: ["sidebar"]}],
+  load: () => import("./news").then((m) => m.news), // ModuleDefinition with the same id
+});
+
+createApplication({...}).usePlatform(platform).useModules([shell, news]).build();
+```
+
+- The descriptor (`id`, `dependsOn`, `enabled`, `routePrefixes`, optional nav stubs) stays in the entry. `load` must be a real `import()` so `enabled: false` ships no chunk.
+- The first navigation under a prefix (or `app.loadModule("news")`) imports the body, registers services/routes, boots, and patches the router.
+- Eager modules cannot depend on lazy ones. Lazy → lazy is fine (dependencies load first). Prefixes of distinct lazy modules must not overlap.
+- See [`examples/host`](examples/host): `news` is lazy; try `?news=0` to keep it disabled.
+
 ## Services that need cleanup
 
 ```ts
@@ -123,6 +151,8 @@ services.singleton(SocketToken, () => openSocket(), {dispose: (socket) => socket
 ```
 
 On `dispose()`, after modules and the platform, the container disposes the singletons that were actually created, newest first. A failing cleanup does not stop the others.
+
+Before `seal()`, `overrideValue` / `overrideSingleton` replace a registration (tests and fake adapters). Lazy module load may register **new** tokens after seal; it cannot overwrite existing ones.
 
 ## Access checks and cost
 
@@ -203,10 +233,14 @@ declare module "@zovuh/react-core/config/AppConfig" {
 }
 ```
 
-## Ideas not built yet
+## Navigation badges
 
-- Modules loaded on demand (`useModules([() => import("./news")])`), so a disabled module ships no code. It needs a lazy wrapper with `id`, `enabled` and `dependsOn` known up front.
+`NavigationItem.badge` holds a static `{kind: "count"|"dot"|"label", ...}`. For live values, register `NavigationBadgeSource` and read with `useNavigationBadge(itemId, item.badge)`.
+
+## Telemetry
+
+Register `TelemetryToken` to receive `boot`, `module_load`, `access_denied` (and later `route_error`) events. No adapter means a silent no-op.
 
 ## Roadmap (later)
 
-Navigation badges, telemetry port, CLI scaffold.
+CLI scaffold, richer diagnostics overlay, generic contribution registries beyond navigation.

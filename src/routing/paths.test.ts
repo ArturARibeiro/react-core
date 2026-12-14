@@ -1,7 +1,7 @@
 import {matchPath} from "react-router";
 import {describe, expect, it} from "vitest";
 
-import {createPatternMatcher, isDynamicPath, joinPath, matchPattern, normalizePath, pathnameOf} from "./paths.js";
+import {createPatternMatcher, isDynamicPath, joinPath, matchPattern, normalizePath, pathnameOf, pathUnderPrefix, prefixesOverlap} from "./paths.js";
 
 describe("paths", () => {
   it("normalizes blanks and trailing slashes", () => {
@@ -73,5 +73,13 @@ describe("paths", () => {
       // A linear scan does ~2M matchPath calls here (seconds); the index does 2000.
       expect(performance.now() - started).toBeLessThan(500);
     });
+  });
+
+  it("matches paths under a prefix and detects overlapping prefixes", () => {
+    expect(pathUnderPrefix("/news/1", "/news")).toBe(true);
+    expect(pathUnderPrefix("/news", "/news")).toBe(true);
+    expect(pathUnderPrefix("/newsletter", "/news")).toBe(false);
+    expect(prefixesOverlap("/news", "/news/a")).toBe(true);
+    expect(prefixesOverlap("/a", "/b")).toBe(false);
   });
 });

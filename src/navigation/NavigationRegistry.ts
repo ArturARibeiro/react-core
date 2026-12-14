@@ -7,6 +7,10 @@ import type {NavigationSlot} from "./NavigationSlot.js";
 /** Read-only view exposed to the UI. */
 export interface Navigation {
   items(slot: NavigationSlot): readonly NavigationItem[];
+  /** Notifies when contributed items change (e.g. a lazy module loaded). */
+  subscribe(listener: () => void): () => void;
+  /** Changes whenever `items()` may return a different list. */
+  snapshot(): unknown;
 }
 
 export const NavigationToken = createToken<Navigation>("Navigation");
@@ -15,11 +19,30 @@ export class NavigationRegistry implements Navigation {
   private readonly itemsList: NavigationItem[] = [];
   private readonly owners = new Map<string, string>();
   private readonly bySlot = new Map<string, readonly NavigationItem[]>();
+  private readonly listeners = new Set<() => void>();
+  private version = 0;
 
   add(item: NavigationItem, owner: string): void {
     this.claimIds(item, owner);
     this.itemsList.push(item);
     this.bySlot.clear();
+    this.bump();
+  }
+
+  /**
+   * Adds `item` unless this owner already claimed its id (lazy module stubs). A different
+   * owner still throws `navigation_duplicated`.
+   */
+  addUnlessOwned(item: NavigationItem, owner: string): void {
+    if (this.owners.get(item.id) === owner) {
+      item.children?.forEach((child) => this.addUnlessOwned(child, owner));
+      return;
+    }
+    this.add(item, owner);
+  }
+
+  has(id: string): boolean {
+    return this.owners.has(id);
   }
 
   items(slot: NavigationSlot): readonly NavigationItem[] {
@@ -31,6 +54,17 @@ export class NavigationRegistry implements Navigation {
     }
 
     return items;
+  }
+
+  subscribe(listener: () => void): () => void {
+    this.listeners.add(listener);
+    return () => {
+      this.listeners.delete(listener);
+    };
+  }
+
+  snapshot(): unknown {
+    return this.version;
   }
 
   /** Slot names that have at least one item. */
@@ -57,6 +91,11 @@ export class NavigationRegistry implements Navigation {
     };
     this.itemsList.forEach(visit);
     return result;
+  }
+
+  private bump(): void {
+    this.version += 1;
+    this.listeners.forEach((listener) => listener());
   }
 
   private claimIds(item: NavigationItem, owner: string): void {

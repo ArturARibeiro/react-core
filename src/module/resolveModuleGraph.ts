@@ -1,14 +1,18 @@
 import {AppError} from "@zovuh/react-core/error";
 
+import type {AnyModuleDefinition} from "./LazyModuleDefinition.js";
+import {isEagerModule, isLazyModule} from "./LazyModuleDefinition.js";
 import type {ModuleDefinition} from "./ModuleDefinition.js";
 
 /**
  * Validates the module list and orders it so each module comes after its
  * dependencies. The registered list is the single source of truth: a dependency
  * that is not in it is an error, not an implicit registration.
+ *
+ * Eager modules may not depend on lazy ones (the body would be required at build).
  */
-export function resolveModuleGraph(modules: readonly ModuleDefinition[]): readonly ModuleDefinition[] {
-  const byId = new Map<string, ModuleDefinition>();
+export function resolveModuleGraph(modules: readonly AnyModuleDefinition[]): readonly AnyModuleDefinition[] {
+  const byId = new Map<string, AnyModuleDefinition>();
 
   for (const module of modules) {
     if (byId.has(module.id)) {
@@ -17,11 +21,11 @@ export function resolveModuleGraph(modules: readonly ModuleDefinition[]): readon
     byId.set(module.id, module);
   }
 
-  const ordered: ModuleDefinition[] = [];
+  const ordered: AnyModuleDefinition[] = [];
   const done = new Set<string>();
   const path: string[] = [];
 
-  const visit = (module: ModuleDefinition): void => {
+  const visit = (module: AnyModuleDefinition): void => {
     if (done.has(module.id)) {
       return;
     }
@@ -37,6 +41,12 @@ export function resolveModuleGraph(modules: readonly ModuleDefinition[]): readon
         throw new AppError(
           "module_dependency_missing",
           `Module "${module.id}" depends on "${dependency.id}", which is not registered.`,
+        );
+      }
+      if (isEagerModule(module) && isLazyModule(dependency)) {
+        throw new AppError(
+          "module_lazy_dependency",
+          `Module "${module.id}" is eager and cannot depend on lazy module "${dependency.id}".`,
         );
       }
       visit(dependency);

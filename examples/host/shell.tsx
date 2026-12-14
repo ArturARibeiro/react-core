@@ -95,7 +95,11 @@ export const shell = defineModule({
   ],
   navigation: [{id: "home", label: "shell:home", to: "/", slots: ["sidebar"], order: 0}],
   translations: {
-    en: async () => ({default: {home: "Home", login: "Sign in"}}),
-    "pt-BR": async () => ({default: {home: "Início", login: "Entrar"}}),
+    en: async () => ({
+      default: {home: "Home", login: "Sign in", "nav.news": "News", "nav.audit": "Audit"},
+    }),
+    "pt-BR": async () => ({
+      default: {home: "Início", login: "Entrar", "nav.news": "Notícias", "nav.audit": "Auditoria"},
+    }),
   },
 });

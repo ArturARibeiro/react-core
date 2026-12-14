@@ -54,6 +54,37 @@ export class ServiceContainer implements ServiceRegistry, ServiceResolver {
     return this;
   }
 
+  overrideSingleton<T>(token: Token<T>, factory: ServiceFactory<T>, options: SingletonOptions<T> = {}): this {
+    this.assertNotSealed();
+    this.registrations.set(token, {
+      kind: "singleton",
+      factory,
+      dispose: options.dispose as ((instance: unknown) => void | Promise<void>) | undefined,
+      created: false,
+    });
+    return this;
+  }
+
+  overrideValue<T>(token: Token<T>, value: T): this {
+    this.assertNotSealed();
+    this.registrations.set(token, {kind: "value", value});
+    return this;
+  }
+
+  /**
+   * Temporarily allows new registrations after `seal()` (lazy module load). Still forbids
+   * overwriting an existing token — use `override*` before seal for that.
+   */
+  runRegistration(register: (services: ServiceRegistry) => void): void {
+    const wasSealed = this.sealed;
+    this.sealed = false;
+    try {
+      register(this);
+    } finally {
+      this.sealed = wasSealed;
+    }
+  }
+
   resolve<T>(token: Token<T>): T {
     const registration = this.registrations.get(token) as Registration<T> | undefined;
     if (!registration) {
@@ -133,14 +164,27 @@ export class ServiceContainer implements ServiceRegistry, ServiceResolver {
   }
 
   private assertCanRegister(token: Token<unknown>): void {
+    this.assertWritable(token);
+    if (this.has(token)) {
+      throw new AppError("service_duplicated", `Service "${tokenName(token)}" is already registered.`);
+    }
+  }
+
+  private assertNotSealed(): void {
+    if (this.sealed) {
+      throw new AppError(
+        "container_sealed",
+        "Cannot change registrations: services can only be registered during the register phase.",
+      );
+    }
+  }
+
+  private assertWritable(token: Token<unknown>): void {
     if (this.sealed) {
       throw new AppError(
         "container_sealed",
         `Cannot register "${tokenName(token)}": services can only be registered during the register phase.`,
       );
-    }
-    if (this.has(token)) {
-      throw new AppError("service_duplicated", `Service "${tokenName(token)}" is already registered.`);
     }
   }
 }

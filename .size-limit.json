@@ -3,6 +3,6 @@
     "name": "every dist/*.js, each file gzipped (regression guard; consumers tree-shake)",
     "path": "dist/**/*.js",
     "gzip": true,
-    "limit": "34 kB"
+    "limit": "41 kB"
   }
 ]

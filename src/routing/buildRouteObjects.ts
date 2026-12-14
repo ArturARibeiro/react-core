@@ -24,12 +24,47 @@ export type RouteObjectOptions = {
 /**
  * Turns route definitions into the router tree: pages with a layout are nested
  * under one pathless layout route per layout; the others stay at the root.
- * A final catch-all route turns unknown URLs into a 404 handled by `ErrorBoundary`.
+ * A final catch-all route turns unknown URLs into a 404 handled by `ErrorBoundary`
+ * unless `includeNotFound` is false (lazy modules use fog-of-war for 404 instead).
  */
-export function buildRouteObjects(routes: readonly RouteDefinition[], options: RouteObjectOptions): RouteObject[] {
+export function buildRouteObjects(
+  routes: readonly RouteDefinition[],
+  options: RouteObjectOptions,
+  flags: {readonly includeNotFound?: boolean} = {},
+): RouteObject[] {
   const {HydrateFallback, ErrorBoundary} = options;
+  const includeNotFound = flags.includeNotFound !== false;
   const root: RouteObject[] = [];
   const layoutRoutes = new Map<string, RouteObject[]>();
+
+  for (const route of routes) {
+    appendRoute(route, root, layoutRoutes, options);
+  }
+
+  if (includeNotFound) {
+    root.push(notFoundRouteObject(HydrateFallback, ErrorBoundary));
+  }
+
+  return root;
+}
+
+/**
+ * Route objects for one module, ready for `router.patchRoutes`. Pages that share a
+ * layout already in the tree go into `intoLayout`; brand-new layouts and root pages
+ * go into `root`.
+ */
+export function buildPatchForRoutes(
+  routes: readonly RouteDefinition[],
+  options: RouteObjectOptions,
+  knownLayoutKeys: ReadonlySet<string>,
+): {
+  readonly root: RouteObject[];
+  readonly intoLayout: readonly {readonly layoutKey: string; readonly children: RouteObject[]}[];
+} {
+  const root: RouteObject[] = [];
+  const intoLayoutMap = new Map<string, RouteObject[]>();
+  const newLayoutChildren = new Map<string, RouteObject[]>();
+  const {HydrateFallback, ErrorBoundary} = options;
 
   for (const route of routes) {
     if (!route.layout) {
@@ -37,18 +72,31 @@ export function buildRouteObjects(routes: readonly RouteDefinition[], options: R
       continue;
     }
 
-    let children = layoutRoutes.get(route.layout.key);
-
-    if (!children) {
-      children = [];
-      layoutRoutes.set(route.layout.key, children);
-      root.push(toLayoutObject(route.layout, children, options));
+    const key = route.layout.key;
+    if (knownLayoutKeys.has(key)) {
+      const children = intoLayoutMap.get(key) ?? [];
+      children.push(pageInLayout(route, options));
+      intoLayoutMap.set(key, children);
+      continue;
     }
 
+    let children = newLayoutChildren.get(key);
+    if (!children) {
+      children = [];
+      newLayoutChildren.set(key, children);
+      root.push(toLayoutObject(route.layout, children, options));
+    }
     children.push(pageInLayout(route, options));
   }
 
-  root.push({
+  return {
+    root,
+    intoLayout: Array.from(intoLayoutMap, ([layoutKey, children]) => ({layoutKey, children})),
+  };
+}
+
+export function notFoundRouteObject(HydrateFallback: ComponentType, ErrorBoundary: ComponentType): RouteObject {
+  return {
     id: "not-found",
     path: "*",
     loader: () => {
@@ -56,9 +104,29 @@ export function buildRouteObjects(routes: readonly RouteDefinition[], options: R
     },
     HydrateFallback,
     ErrorBoundary,
-  });
+  };
+}
 
-  return root;
+function appendRoute(
+  route: RouteDefinition,
+  root: RouteObject[],
+  layoutRoutes: Map<string, RouteObject[]>,
+  options: RouteObjectOptions,
+): void {
+  if (!route.layout) {
+    root.push({...toRouteObject(route, options, route), HydrateFallback: options.HydrateFallback, ErrorBoundary: options.ErrorBoundary});
+    return;
+  }
+
+  let children = layoutRoutes.get(route.layout.key);
+
+  if (!children) {
+    children = [];
+    layoutRoutes.set(route.layout.key, children);
+    root.push(toLayoutObject(route.layout, children, options));
+  }
+
+  children.push(pageInLayout(route, options));
 }
 
 /**
