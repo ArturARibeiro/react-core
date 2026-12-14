@@ -278,6 +278,19 @@ export class ApplicationBuilder {
 
     const router = createRouter(routeObjects, patchRoutesOnNavigation ? {patchRoutesOnNavigation} : undefined);
     runtime.attachRouter(router);
+    // Hover/focus prefetch of a nav stub whose module is still closed: load it, then warm its chunks.
+    routes.setMissHandler((pathname) => {
+      const match = runtime.findByPath(pathname);
+      if (!match || runtime.isLoaded(match.id)) {
+        return;
+      }
+      void runtime
+        .loadModule(match.id)
+        .then(() => {
+          routes.prefetch(pathname);
+        })
+        .catch(() => undefined);
+    });
 
     // Fog-of-war only runs on a miss; deep-link the initial URL into a lazy prefix explicitly.
     if (hasLazy) {

@@ -20,6 +20,13 @@ export class RouteRegistry implements RoutePrefetcher {
   private readonly warmed = new Set<string>();
   private readonly owners = new Map<RouteDefinition, string>();
   private matchDynamic: ((pathname: string) => string | undefined) | undefined;
+  /** Called when `prefetch` does not match a registered page (lazy modules still closed). */
+  private onMiss: ((pathname: string) => void) | undefined;
+
+  /** Not part of `RoutePrefetcher`. The builder uses it to load a lazy module, then prefetch again. */
+  setMissHandler(handler: (pathname: string) => void): void {
+    this.onMiss = handler;
+  }
 
   /** The module that contributed `route`. */
   ownerOf(route: RouteDefinition): string | undefined {
@@ -61,7 +68,12 @@ export class RouteRegistry implements RoutePrefetcher {
     const key = this.pages.has(pathname) ? pathname : this.dynamicMatcher()(pathname);
     const page = key === undefined ? undefined : this.pages.get(key);
 
-    if (key === undefined || !page || this.warmed.has(key)) {
+    if (key === undefined || !page) {
+      this.onMiss?.(pathname);
+      return;
+    }
+
+    if (this.warmed.has(key)) {
       return;
     }
 

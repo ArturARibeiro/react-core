@@ -1,8 +1,14 @@
-import type {ComponentType} from "react";
+import {type ComponentType, useEffect} from "react";
 import {useTranslation} from "react-i18next";
 import {isRouteErrorResponse, Link, useLocation, useRouteError} from "react-router";
 
+import {TelemetryToken} from "@zovuh/react-core/telemetry";
+
 import {isChunkLoadError} from "./isChunkLoadError.js";
+import {useServices} from "./useService.js";
+
+/** Same error object rendered twice (StrictMode) is reported once. */
+const reported = new WeakSet<object>();
 
 export type ResolveHome = (pathname: string) => string;
 
@@ -25,6 +31,20 @@ export function createRouteErrorBoundary(
     const notFound = isRouteErrorResponse(error) && error.status === 404;
     const forbidden = isRouteErrorResponse(error) && error.status === 403;
     const outdated = isChunkLoadError(error);
+    const services = useServices();
+
+    useEffect(() => {
+      if (notFound || forbidden || !services.has(TelemetryToken)) {
+        return;
+      }
+      if (typeof error === "object" && error !== null) {
+        if (reported.has(error)) {
+          return;
+        }
+        reported.add(error);
+      }
+      services.resolve(TelemetryToken).track({type: "route_error", message: messageOf(error)});
+    }, [error, forbidden, notFound, services]);
 
     if (options.debug && !notFound && !forbidden) {
       console.error(error);
@@ -63,6 +83,16 @@ export function createRouteErrorBoundary(
 
 /** Default boundary: home is always `/`. */
 export const RouteErrorBoundary = createRouteErrorBoundary();
+
+function messageOf(error: unknown): string {
+  if (error instanceof Error) {
+    return error.message;
+  }
+  if (isRouteErrorResponse(error)) {
+    return String(error.status);
+  }
+  return String(error);
+}
 
 function titleKey(notFound: boolean, forbidden: boolean, outdated: boolean) {
   if (notFound) {

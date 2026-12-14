@@ -2,6 +2,7 @@ import {describe, expect, it, vi} from "vitest";
 
 import {createToken} from "@zovuh/react-core/di";
 import {defineLazyModule, defineModule} from "@zovuh/react-core/module";
+import {RoutePrefetcherToken} from "@zovuh/react-core/routing";
 import {createTestApplication} from "@zovuh/react-core/testing";
 
 describe("lazy modules", () => {
@@ -20,6 +21,27 @@ describe("lazy modules", () => {
     expect(app.inspect().modules).toEqual([
       expect.objectContaining({id: "news", enabled: false, lazy: true, loaded: false}),
     ]);
+    await app.dispose();
+  });
+
+  it("prefetch of a closed prefix loads the module and then its page chunk", async () => {
+    const chunk = vi.fn(async () => ({Component: () => null}));
+    const load = vi.fn(async () =>
+      defineModule({
+        id: "news",
+        routes: [{path: "/news", lazy: chunk}],
+      }),
+    );
+    const news = defineLazyModule({id: "news", routePrefixes: ["/news"], load});
+    const app = await createTestApplication({modules: [news], initialEntries: ["/"]});
+
+    app.services.resolve(RoutePrefetcherToken).prefetch("/news");
+
+    await vi.waitFor(() => expect(load).toHaveBeenCalledTimes(1));
+    await vi.waitFor(() =>
+      expect(app.inspect().routes.some((route) => route.path === "/news" && route.owner === "news")).toBe(true),
+    );
+    await vi.waitFor(() => expect(chunk).toHaveBeenCalledTimes(1));
     await app.dispose();
   });
 

@@ -67,16 +67,25 @@ export function useNavigation(slot: NavigationSlot): readonly NavigationItem[] {
  * Badge for a navigation item: live `NavigationBadgeSource` wins over the static
  * `NavigationItem.badge` when both exist.
  */
+const emptyBadgeSource = {
+  subscribe: () => () => undefined,
+  snapshot: () => null as unknown,
+  get: (_itemId: string): NavigationBadge | undefined => undefined,
+};
+
 export function useNavigationBadge(itemId: string, fallback?: NavigationBadge): NavigationBadge | undefined {
   const services = useServices();
   const source = services.has(NavigationBadgeSourceToken) ? services.resolve(NavigationBadgeSourceToken) : undefined;
+  // Bind: useSyncExternalStore calls these as bare functions, which drops `this` on a class.
   const store = useMemo(
     () =>
-      source ?? {
-        subscribe: () => () => undefined,
-        snapshot: () => null,
-        get: () => undefined,
-      },
+      source
+        ? {
+            subscribe: source.subscribe.bind(source),
+            snapshot: source.snapshot.bind(source),
+            get: source.get.bind(source),
+          }
+        : emptyBadgeSource,
     [source],
   );
   useSyncExternalStore(store.subscribe, store.snapshot);

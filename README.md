@@ -239,7 +239,7 @@ declare module "@zovuh/react-core/config/AppConfig" {
 
 ## Telemetry
 
-Register `TelemetryToken` to receive `boot`, `module_load`, `access_denied` (and later `route_error`) events. No adapter means a silent no-op.
+Register `TelemetryToken` to receive `boot`, `module_load`, `access_denied` and `route_error` (unexpected route errors and stale chunks; not 404 or 403). No adapter means a silent no-op.
 
 ## Roadmap (later)
 
